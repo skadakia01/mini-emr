@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
-import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/admin-session"
+import { STAFF_COOKIE, parseStaffToken } from "@/lib/staff-token"
 
 // Optimistic redirects only. Real authorization happens in each route handler / page.
-const PORTAL_ROUTES = ["/dashboard", "/appointments", "/prescriptions"]
+const PORTAL_ROUTES = ["/dashboard", "/appointments", "/prescriptions", "/profile"]
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
@@ -13,7 +13,7 @@ export async function proxy(req: NextRequest) {
   }
 
   if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/login")) {
-    if (!verifyAdminToken(req.cookies.get(ADMIN_COOKIE)?.value)) {
+    if (!parseStaffToken(req.cookies.get(STAFF_COOKIE)?.value)) {
       return NextResponse.redirect(new URL("/admin/login", req.url))
     }
   }
@@ -22,5 +22,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard", "/appointments", "/prescriptions", "/admin/:path*"],
+  matcher: ["/dashboard", "/appointments", "/prescriptions", "/profile", "/admin/:path*"],
 }

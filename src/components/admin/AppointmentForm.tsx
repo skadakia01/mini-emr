@@ -28,7 +28,10 @@ const schema = z.object({
   dateTime: z.string().min(1, "Required"),
   repeatSchedule: z.enum(["NONE", "WEEKLY", "BIWEEKLY", "MONTHLY"]),
   endDate: z.string().optional(),
+  durationMinutes: z.string(),
 })
+
+const DURATIONS = ["15", "30", "45", "60", "90", "120"]
 
 type FormValues = z.infer<typeof schema>
 
@@ -38,6 +41,7 @@ type AppointmentData = {
   dateTime: string
   repeatSchedule: "NONE" | "WEEKLY" | "BIWEEKLY" | "MONTHLY"
   endDate: string | null
+  durationMinutes: number
 }
 
 type Props = {
@@ -62,6 +66,7 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
       providerName: appointment?.providerName ?? "",
       dateTime: appointment ? toDateTimeLocal(appointment.dateTime) : "",
       repeatSchedule: appointment?.repeatSchedule ?? "NONE",
+      durationMinutes: String(appointment?.durationMinutes ?? 30),
       endDate: appointment?.endDate
         ? new Date(appointment.endDate).toISOString().split("T")[0]
         : "",
@@ -77,6 +82,7 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
         providerName: values.providerName,
         dateTime: new Date(values.dateTime).toISOString(),
         repeatSchedule: values.repeatSchedule,
+        durationMinutes: Number(values.durationMinutes),
         endDate:
           values.repeatSchedule !== "NONE" && values.endDate
             ? new Date(values.endDate).toISOString()
@@ -120,6 +126,24 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
             <FormMessage />
           </FormItem>
         )} />
+
+        <FormItem>
+          <FormLabel>Duration</FormLabel>
+          <Controller
+            name="durationMinutes"
+            control={form.control}
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={(v) => field.onChange(v ?? "30")}>
+                <SelectTrigger className="w-full">
+                  <SelectValue>{(v: string) => `${v} minutes`}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {DURATIONS.map((d) => <SelectItem key={d} value={d}>{d} minutes</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormItem>
 
         <FormItem>
           <FormLabel>Repeat Schedule</FormLabel>

@@ -26,7 +26,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-export default function LoginForm() {
+export default function LoginForm({ notice }: { notice?: string }) {
   const router = useRouter()
   const [authError, setAuthError] = useState<string | null>(null)
 
@@ -120,7 +120,10 @@ export default function LoginForm() {
 
               <FormField control={form.control} name="password" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-foreground/80 font-medium">Password</FormLabel>
+                  <div className="flex items-center justify-between">
+                    <FormLabel className="text-foreground/80 font-medium">Password</FormLabel>
+                    <Link href="/forgot-password" className="text-xs font-medium text-blue-600 hover:text-blue-700">Forgot password?</Link>
+                  </div>
                   <FormControl>
                     <Input
                       type="password"
@@ -133,6 +136,11 @@ export default function LoginForm() {
                 </FormItem>
               )} />
 
+              {notice && !authError && (
+                <div role="status" className="p-3.5 rounded-xl bg-green-50 dark:bg-green-500/15 border border-green-100 dark:border-green-500/30 text-sm text-green-800 dark:text-green-300">
+                  {notice}
+                </div>
+              )}
               {authError && (
                 <div className="bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 rounded-lg px-4 py-3">
                   <p className="text-sm text-red-700 dark:text-red-300 font-medium">{authError}</p>

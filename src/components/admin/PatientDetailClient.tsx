@@ -14,9 +14,12 @@ import EditPatientForm from "./EditPatientForm"
 import AppointmentForm from "./AppointmentForm"
 import PrescriptionForm from "./PrescriptionForm"
 import DeleteConfirmDialog from "./DeleteConfirmDialog"
+import VisitsPanel, { type Visit } from "./VisitsPanel"
+import ClinicalPanel, { SEVERITY_STYLE, type Allergy, type Note } from "./ClinicalPanel"
+import { apiFetch } from "@/lib/client-fetch"
 import {
   Mail, Phone, MapPin, Calendar, Pill, Edit2, Plus, Trash2,
-  Clock, RefreshCw, Package, CalendarDays,
+  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle,
 } from "lucide-react"
 
 type Appointment = {
@@ -26,6 +29,7 @@ type Appointment = {
   dateTime: string
   repeatSchedule: "NONE" | "WEEKLY" | "BIWEEKLY" | "MONTHLY"
   endDate: string | null
+  durationMinutes: number
 }
 
 type Prescription = {
@@ -47,8 +51,21 @@ type Patient = {
   phone: string | null
   address: string | null
   appointments: Appointment[]
-  prescriptions: Prescription[]
+  prescriptions: (Prescription & { refillRequests: { status: "PENDING" | "APPROVED" | "DENIED" }[] })[]
+  allergies: Allergy[]
+  notes: Note[]
 }
+
+type Perms = {
+  editPatient: boolean
+  deletePatient: boolean
+  writeAppointments: boolean
+  writePrescriptions: boolean
+  readClinical: boolean
+  writeClinical: boolean
+}
+
+type Tab = "appointments" | "visits" | "prescriptions" | "clinical"
 
 const REPEAT_LABEL: Record<string, string> = {
   NONE: "One-time", WEEKLY: "Weekly", BIWEEKLY: "Biweekly", MONTHLY: "Monthly",
@@ -82,9 +99,30 @@ function fmtDateTime(val: string) {
   }).format(new Date(val))
 }
 
-export default function PatientDetailClient({ patient }: { patient: Patient }) {
+export default function PatientDetailClient({ patient, visits, perms }: { patient: Patient; visits: Visit[]; perms: Perms }) {
   const router = useRouter()
-  const [tab, setTab] = useState<"appointments" | "prescriptions">("appointments")
+  const [tab, setTab] = useState<Tab>("appointments")
+  const [sendingReset, setSendingReset] = useState(false)
+
+  async function sendReset() {
+    if (!confirm(`Email a password reset link to ${patient.email}?`)) return
+    setSendingReset(true)
+    try {
+      await apiFetch(`/api/patients/${patient.id}/password-reset`, "POST")
+      toast.success("Reset link sent")
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setSendingReset(false)
+    }
+  }
+
+  const tabs: { id: Tab; label: string; icon: typeof Calendar; count?: number }[] = [
+    { id: "appointments", label: "Appointments", icon: Calendar, count: patient.appointments.length },
+    { id: "visits", label: "Visits", icon: ClipboardList, count: visits.length },
+    { id: "prescriptions", label: "Prescriptions", icon: Pill, count: patient.prescriptions.length },
+    ...(perms.readClinical ? [{ id: "clinical" as const, label: "Clinical", icon: Stethoscope, count: patient.notes.length }] : []),
+  ]
 
   const [editPatientOpen, setEditPatientOpen] = useState(false)
   const [apptFormOpen, setApptFormOpen] = useState(false)
@@ -163,7 +201,16 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
           </div>
 
           <div className="flex flex-col items-end gap-4 flex-shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap justify-end">
+            {perms.editPatient && <>
+            <button
+              onClick={sendReset}
+              disabled={sendingReset}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              Send reset link
+            </button>
             <button
               onClick={() => setEditPatientOpen(true)}
               className="inline-flex items-center gap-1.5 bg-white/20 hover:bg-white/30 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
@@ -171,6 +218,8 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
               <Edit2 className="w-3.5 h-3.5" />
               Edit Patient
             </button>
+            </>}
+            {perms.deletePatient && (
             <button
               onClick={() => setDeletingPatient(true)}
               className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-red-500/80 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
@@ -178,6 +227,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
               <Trash2 className="w-3.5 h-3.5" />
               Delete
             </button>
+            )}
             </div>
             <div className="flex gap-5 text-center">
               <div>
@@ -194,28 +244,44 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
         </div>
       </div>
 
+      {/* Allergy banner: visible to every role, it's a safety signal */}
+      <div className={cn(
+        "rounded-xl border px-4 py-3 mb-6 flex items-center gap-3 flex-wrap text-sm",
+        patient.allergies.length ? "border-red-200 dark:border-red-500/30 bg-red-50/60 dark:bg-red-500/10" : "border-border bg-card",
+      )}>
+        <AlertTriangle className={cn("w-4 h-4", patient.allergies.length ? "text-red-600" : "text-muted-foreground")} />
+        <span className="font-semibold text-foreground">Allergies:</span>
+        {patient.allergies.length === 0
+          ? <span className="text-muted-foreground">No known allergies</span>
+          : patient.allergies.map((a) => (
+              <span key={a.id} className={cn("text-xs font-semibold px-2 py-0.5 rounded-full", SEVERITY_STYLE[a.severity])}>
+                {a.substance} · {a.severity.toLowerCase()}
+              </span>
+            ))}
+      </div>
+
       {/* Pill tabs */}
-      <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6">
-        {(["appointments", "prescriptions"] as const).map((t) => (
+      <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6 overflow-x-auto" role="tablist">
+        {tabs.map(({ id: t, label, icon: Icon, count }) => (
           <button
             key={t}
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => setTab(t)}
             className={cn(
-              "flex-1 flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg transition-all",
+              "flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg transition-all whitespace-nowrap",
               tab === t
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground/80",
             )}
           >
-            {t === "appointments"
-              ? <Calendar className="w-4 h-4" />
-              : <Pill className="w-4 h-4" />}
-            {t === "appointments" ? "Appointments" : "Prescriptions"}
+            <Icon className="w-4 h-4" />
+            {label}
             <span className={cn(
               "text-xs rounded-full px-2 py-0.5 font-bold transition-colors",
               tab === t ? "bg-indigo-600 text-white" : "bg-muted-foreground/15 text-muted-foreground",
             )}>
-              {t === "appointments" ? patient.appointments.length : patient.prescriptions.length}
+              {count}
             </span>
           </button>
         ))}
@@ -228,13 +294,13 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
             <p className="text-sm text-muted-foreground">
               {patient.appointments.length} appointment{patient.appointments.length !== 1 ? "s" : ""} on file
             </p>
-            <button
+            {perms.writeAppointments && <button
               onClick={() => { setEditingAppt(null); setApptFormOpen(true) }}
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
             >
               <Plus className="w-4 h-4" />
               Add Appointment
-            </button>
+            </button>}
           </div>
 
           {patient.appointments.length === 0 ? (
@@ -270,7 +336,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                         <p className="font-semibold text-foreground">{a.providerName}</p>
                         <div className="flex items-center gap-1.5 mt-1.5">
                           <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span className="text-sm text-muted-foreground">{fmtDateTime(a.dateTime)}</span>
+                          <span className="text-sm text-muted-foreground">{fmtDateTime(a.dateTime)} · {a.durationMinutes} min</span>
                         </div>
                         {a.endDate && (
                           <div className="flex items-center gap-1.5 mt-1">
@@ -286,7 +352,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                         )}>
                           {REPEAT_LABEL[a.repeatSchedule]}
                         </span>
-                        <div className="flex gap-2">
+                        {perms.writeAppointments && <div className="flex gap-2">
                           <button
                             onClick={() => { setEditingAppt(a); setApptFormOpen(true) }}
                             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
@@ -301,7 +367,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   </div>
@@ -312,6 +378,12 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
         </div>
       )}
 
+      {tab === "visits" && <VisitsPanel visits={visits} canEdit={perms.writeAppointments} />}
+
+      {tab === "clinical" && perms.readClinical && (
+        <ClinicalPanel patientId={patient.id} allergies={patient.allergies} notes={patient.notes} canWrite={perms.writeClinical} />
+      )}
+
       {/* Prescriptions tab */}
       {tab === "prescriptions" && (
         <div>
@@ -319,13 +391,13 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
             <p className="text-sm text-muted-foreground">
               {patient.prescriptions.length} prescription{patient.prescriptions.length !== 1 ? "s" : ""} on file
             </p>
-            <button
+            {perms.writePrescriptions && <button
               onClick={() => { setEditingRx(null); setRxFormOpen(true) }}
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
             >
               <Plus className="w-4 h-4" />
               Add Prescription
-            </button>
+            </button>}
           </div>
 
           {patient.prescriptions.length === 0 ? (
@@ -352,7 +424,12 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                             <Pill className="w-4 h-4 text-amber-600" />
                           </div>
                           <div>
-                            <p className="font-semibold text-foreground">{rx.medicationName}</p>
+                            <p className="font-semibold text-foreground flex items-center gap-2">
+                              {rx.medicationName}
+                              {rx.refillRequests[0]?.status === "PENDING" && (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300">Refill requested</span>
+                              )}
+                            </p>
                             <p className="text-sm text-muted-foreground">{rx.dosage}</p>
                           </div>
                         </div>
@@ -374,7 +451,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                         )}>
                           {REFILL_LABEL[rx.refillSchedule]}
                         </span>
-                        <div className="flex gap-2">
+                        {perms.writePrescriptions && <div className="flex gap-2">
                           <button
                             onClick={() => { setEditingRx(rx); setRxFormOpen(true) }}
                             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
@@ -389,7 +466,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   </div>

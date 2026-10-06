@@ -1,10 +1,15 @@
-import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { getPatientFromSession } from "@/lib/auth-guard"
 import LoginForm from "@/components/portal/LoginForm"
 
-export default async function HomePage() {
-  const session = await getServerSession(authOptions)
-  if (session) redirect("/dashboard")
-  return <LoginForm />
+const NOTICES: Record<string, string> = {
+  reset: "Your password has been reset. Sign in with your new password.",
+  "pw-changed": "Password changed. Please sign in again.",
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+  // Check for a *valid* session: a stale one (e.g. after a password change) would loop with /dashboard.
+  if (await getPatientFromSession()) redirect("/dashboard")
+  const { notice } = await searchParams
+  return <LoginForm notice={notice ? NOTICES[notice] : undefined} />
 }

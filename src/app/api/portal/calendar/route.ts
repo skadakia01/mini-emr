@@ -16,14 +16,15 @@ export async function GET() {
   const stamp = ics(now)
 
   // Expanded occurrences (not RRULEs) so the file matches the portal exactly, end dates included.
-  // ponytail: appointments have no duration field yet, so each event is 30 minutes.
   const events = [
-    ...expandAppointments(patient.appointments, now, until).map(({ appointment: a, occurrenceDate: d }) => [
+    ...expandAppointments(patient.appointments, now, until)
+      .filter((o) => o.status !== "CANCELLED")
+      .map(({ appointment: a, occurrenceDate: d }) => [
       "BEGIN:VEVENT",
       `UID:appt-${a.id}-${+d}@mini-emr`,
       `DTSTAMP:${stamp}`,
       `DTSTART:${ics(d)}`,
-      `DTEND:${ics(addMinutes(d, 30))}`,
+      `DTEND:${ics(addMinutes(d, a.durationMinutes ?? 30))}`,
       `SUMMARY:${esc(`Appointment with ${a.providerName}`)}`,
       "END:VEVENT",
     ]),

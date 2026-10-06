@@ -1,10 +1,10 @@
 # Mini EMR
 
-A full-stack Electronic Medical Records system with a **patient portal** and a **password-protected admin dashboard**, built as a take-home exercise for Zealthy.
+A full-stack Electronic Medical Records system with a **patient portal** and a **role-based staff console**. Started as a take-home exercise for Zealthy; see [CHANGELOG.md](CHANGELOG.md) for what's been added since.
 
-**Patient portal** — patients log in at `/`, see a summary dashboard with upcoming appointments and prescription refills, and can drill into a full 3-month schedule for each.
+**Patient portal** (`/`): dashboard, 3-month appointment and refill schedules, calendar export, self-service visit cancellation, refill requests, profile and password management.
 
-**Admin dashboard** — staff log in at `/admin` with a separate password, then create/edit/delete patients, appointments, and prescriptions.
+**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; patients, scheduling with per-visit status, prescribing with allergy checks, clinical notes, refill review, staff management, and an audit log.
 
 ---
 
@@ -123,7 +123,17 @@ npm run db:seed
 npm run dev
 ```
 
-`ADMIN_SESSION_SECRET` must be at least 32 characters — the app refuses to sign admin sessions otherwise.
+`ADMIN_SESSION_SECRET` must be at least 32 characters — the app refuses to sign staff sessions otherwise.
+
+Seeded staff (password `Staff123!` for all):
+
+| Role | Email |
+|---|---|
+| Admin | admin@mini-emr.dev |
+| Clinician | clinician@mini-emr.dev |
+| Front desk | frontdesk@mini-emr.dev |
+
+Password-reset emails are printed to the dev server console unless `RESEND_API_KEY` is set.
 
 Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/sbraford/73f63d75bb995b6597754c1707e40cc2)):
 
@@ -139,26 +149,47 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/` | Patient portal login |
 | `/dashboard` | Patient dashboard |
 | `/appointments` | 3-month appointment schedule + "Add to calendar" (.ics) |
-| `/prescriptions` | 3-month refill schedule |
-| `/admin` | Practice dashboard (week ahead, activity feed, patients) |
-| `/admin/login` | Admin login |
+| `/prescriptions` | 3-month refill schedule + request refill |
+| `/profile` | Contact details, allergies on file, change password |
+| `/forgot-password` | Request a reset link (`/reset-password?token=…` completes it) |
+| `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
+| `/admin/patients/:id` | Appointments, visit log, prescriptions, allergies and clinical notes |
+| `/admin/staff` | Staff accounts and roles (Admin only) |
+| `/admin/audit` | Filterable audit log (Admin only) |
+| `/admin/account` | Change your own password |
+| `/admin/login` | Staff login |
 | `/api/health` | Health check for uptime monitors (checks DB) |
 
 ---
+
+## Roles
+
+| Permission | Admin | Clinician | Front desk |
+|---|:-:|:-:|:-:|
+| View / register / edit patients, send reset links | ✅ | ✅ | ✅ |
+| Schedule appointments, record visit status | ✅ | ✅ | ✅ |
+| Prescribe, see and write clinical notes and allergies | ✅ | ✅ | — |
+| Approve / deny refill requests | ✅ | ✅ | — |
+| Delete patients, manage staff, read audit log | ✅ | — | — |
+
+Defined once in `PERMISSIONS` (`src/lib/staff-session.ts`) and enforced in every route handler; the UI hides what a role can't do. Allergies are visible to every role because they're a safety signal.
 
 ## Security
 
 Patient data is PHI, so the app treats every request as untrusted:
 
 - **Authorization in every route handler and admin page**, not just the proxy (Next 16 docs: proxy is for optimistic checks only). Patient sessions can't reach admin APIs.
-- **Admin sessions** are `<expiry>.<HMAC-SHA256>` tokens, 8h TTL, `httpOnly` + `SameSite=Strict`. Password and signature checks are timing-safe.
-- **Patient sessions** are NextAuth JWTs with an 8h max age. Login is timing-safe against user enumeration.
-- **Rate limiting** on both logins (admin: 5 / 15 min / IP, patient: 10).
+- **Staff sessions** are HMAC-signed `<staffId>.<issuedAt>.<expiry>` tokens, 8h TTL, `httpOnly` + `SameSite=Strict`. Role and active status are read from the database on every request, so role changes and deactivation take effect immediately.
+- **Patient sessions** are NextAuth JWTs with an 8h max age.
+- **Password changes and resets revoke every other session** (`passwordChangedAt` vs. session issue time). Reset tokens are single-use, expire in 1 hour, and only their SHA-256 hash is stored. Forgot-password answers identically for unknown emails.
+- **Logins are timing-safe** against account enumeration and **rate-limited** (staff: 5 / 15 min / IP, patient: 10, reset requests: 5).
+- **Allergy check on prescribing**: the server rejects a prescription matching a recorded allergy unless the prescriber explicitly overrides, which is audited as `CREATE_ALLERGY_OVERRIDE`.
+- **Clinical notes are append-only**; there is no edit or delete endpoint.
 - **Input validation** with Zod on every write; unknown fields are stripped, which blocks mass assignment (e.g. moving an appointment to another patient).
 - **Audit log** (`AuditLog` table) records every login, failed login, create, update, and delete with actor and IP. Shown on the admin dashboard.
 - **Security headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy; `Cache-Control: no-store` on all API responses.
 
-Known limits (marked `ponytail:` in code): rate limiting is in-memory per instance (use Redis/Upstash when running multiple instances), and admin logout doesn't revoke tokens server-side.
+Known limits (marked `ponytail:` in code): rate limiting is in-memory per instance (use Redis/Upstash when running multiple instances); allergy matching is by name only (no drug-class mapping); email has no retry queue.
 
 ## Deployment to Vercel + Neon PostgreSQL
 
@@ -182,7 +213,7 @@ git push
 
 1. Go to [vercel.com](https://vercel.com) → New Project → Import your GitHub repo
 2. Vercel auto-detects Next.js — no framework changes needed
-3. The `vercel.json` in the repo sets the build command to `npm run vercel-build`, which runs `prisma migrate deploy && next build`
+3. The `vercel.json` in the repo sets the build command to `npm run vercel-build`, which runs `prisma migrate deploy`, creates the first admin (`staff:bootstrap`, a no-op once one exists), then `next build`
 
 ### Step 4 — Set environment variables in Vercel
 
@@ -193,17 +224,20 @@ In your Vercel project → Settings → Environment Variables, add:
 | `DATABASE_URL` | Your Neon connection string |
 | `NEXTAUTH_SECRET` | Run `openssl rand -hex 32` and paste the output |
 | `NEXTAUTH_URL` | `https://your-app.vercel.app` (your actual Vercel URL) |
-| `ADMIN_PASSWORD` | Password for `/admin` login |
 | `ADMIN_SESSION_SECRET` | `openssl rand -hex 32` (32+ chars required) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | First admin account, created on deploy |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Required for password-reset emails ([resend.com](https://resend.com)) |
 
-### Step 5 — Deploy and seed
+### Step 5 — Deploy
 
-After the first deployment succeeds:
+Deploy, then sign in at `/admin/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` and add your team under **Staff**. Change the bootstrap password under **My account**.
 
-```bash
-# Seed the production database from your local machine:
-DATABASE_URL="postgresql://your-neon-connection-string" npm run db:seed
-```
+> ⚠️ **Do not run `npm run db:seed` against production.** It deletes every table. It refuses to run when `NODE_ENV=production` unless `ALLOW_DESTRUCTIVE_SEED=yes` (only for a throwaway demo database).
+
+### Upgrading from 1.1
+
+- Set `ADMIN_EMAIL` (and keep `ADMIN_PASSWORD`); the next deploy creates that admin account. The old shared-password login no longer exists.
+- Everyone, patients included, signs in again once after the upgrade.
 
 ---
 
@@ -218,60 +252,31 @@ DATABASE_URL="postgresql://your-neon-connection-string" npm run db:seed
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run db:migrate` | Apply pending migrations |
-| `npm run db:seed` | Seed sample data from the JSON gist |
+| `npm run db:seed` | **Wipes** and seeds demo data (gist patients + 3 staff) |
+| `npm run staff:bootstrap` | Create the first admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` if none exists |
 
 ## Data Models
 
-```prisma
-model Patient {
-  id          Int       @id @default(autoincrement())
-  firstName   String
-  lastName    String
-  email       String    @unique
-  password    String    // bcrypt hashed
-  dateOfBirth DateTime?
-  phone       String?
-  address     String?
-  appointments  Appointment[]
-  prescriptions Prescription[]
-}
-
-model Appointment {
-  id             Int            @id @default(autoincrement())
-  patientId      Int
-  providerName   String         // free-form text
-  dateTime       DateTime       // first occurrence
-  repeatSchedule RepeatSchedule // NONE | WEEKLY | BIWEEKLY | MONTHLY
-  endDate        DateTime?      // optional — stops recurrence
-}
-
-model Prescription {
-  id             Int            @id @default(autoincrement())
-  patientId      Int
-  medicationName String         // one of: Diovan, Lexapro, Metformin, Ozempic, Prozac, Seroquel, Tegretol
-  dosage         String         // one of: 1mg, 2mg, 3mg, 5mg, 10mg, 25mg, 50mg, 100mg, 250mg, 500mg, 1000mg
-  quantity       Int
-  refillDate     DateTime       // next refill date
-  refillSchedule RefillSchedule // NONE | MONTHLY | QUARTERLY
-}
-```
-
----
+See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointment` (recurring series with `durationMinutes`), `Prescription`. Added in 1.2: `Staff` (roles), `AppointmentOutcome` (status per visit; no row = scheduled), `Allergy`, `ClinicalNote` (append-only), `RefillRequest`, `PasswordResetToken` (hashed). `AuditLog` records every login and change.
 
 ## Feature Walkthrough
 
 ### Patient Portal
 
-1. **Login** (`/`) — email + password form; on success, JWT session cookie is set and you're redirected to `/dashboard`
-2. **Dashboard** (`/dashboard`) — time-based greeting, 3 stat cards (appointments this week, refills due in 7 days, total prescriptions), upcoming appointments and refills for the next 7 days, patient info card, quick-link cards to drill-down pages
-3. **Appointments** (`/appointments`) — all recurring appointment occurrences for the next 3 months, grouped by calendar month; **Add to calendar** downloads an `.ics` file (Google / Apple / Outlook)
-4. **Prescriptions** (`/prescriptions`) — one card per medication; each card lists all upcoming refill dates for the next 3 months; "Due Soon" amber badge appears when a refill is within 7 days
+1. **Login** (`/`): email + password, with **Forgot password?** emailing a 1-hour single-use reset link
+2. **Dashboard**: greeting, week-ahead stats, upcoming visits and refills, contact card with allergies
+3. **Appointments**: every visit for the next 3 months with time range and status; **Cancel visit** (24h+ notice, one date only); **Add to calendar** (.ics, cancelled visits excluded)
+4. **Prescriptions**: refill dates per medication, "Due soon" flags, **Request refill** with an optional note and live request status
+5. **Profile**: edit phone and address, see allergies on file, change password (signs out everywhere)
 
-### Admin Dashboard
+### Staff Console
 
-1. **Login** (`/admin/login`) — password-only form; sets a signed session cookie valid for 8 hours
-2. **Practice dashboard** (`/admin`) — week-ahead stats, combined visit/refill schedule across all patients, recent audit activity, searchable patient table
-3. **Patient detail** (`/admin/patients/:id`) — gradient header card with patient stats, pill tabs for Appointments and Prescriptions, full CRUD for both, edit or delete the patient
+1. **Login** (`/admin/login`): personal email + password, 8h session
+2. **Dashboard**: today's visits with one-click status (completed / no-show / cancelled), pending refill requests to approve or deny, week ahead, no-show rate, recent activity, and server-side patient search with pagination
+3. **Patient detail**: allergy banner, then tabs for **Appointments** (series with duration), **Visits** (per-date status log, unrecorded past visits flagged), **Prescriptions** (allergy-checked), **Clinical** (allergies + append-only notes); send a password-reset link
+4. **Staff** (Admin): add people, change roles, reset passwords, deactivate (instant sign-out)
+5. **Audit log** (Admin): filter by actor, action, and record type
+6. **My account**: change your password (keeps this session, ends the others)
 
 ---
 

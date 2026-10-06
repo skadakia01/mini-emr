@@ -4,12 +4,13 @@ import Link from "next/link"
 import ThemeToggle from "@/components/shared/ThemeToggle"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
-import { Heart, LayoutDashboard, Calendar, Pill, LogOut } from "lucide-react"
+import { Heart, LayoutDashboard, Calendar, Pill, LogOut, UserRound } from "lucide-react"
 
 const navLinks = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/appointments", label: "Appointments", icon: Calendar },
   { href: "/prescriptions", label: "Prescriptions", icon: Pill },
+  { href: "/profile", label: "Profile", icon: UserRound },
 ]
 
 export default function PortalNav({

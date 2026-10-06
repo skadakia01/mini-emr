@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
-import { audit, parseBody, patientSelect, requireAdmin } from "@/lib/api"
+import { actorOf, audit, parseBody, patientSelect, requireStaff } from "@/lib/api"
 import { patientCreateSchema } from "@/lib/validation"
 
 export async function GET() {
-  const denied = await requireAdmin()
+  const { denied } = await requireStaff("patient:read")
   if (denied) return denied
 
   const patients = await prisma.patient.findMany({ select: patientSelect, orderBy: { createdAt: "desc" } })
@@ -13,7 +13,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAdmin()
+  const { staff, denied } = await requireStaff("patient:write")
   if (denied) return denied
   const { data, error } = await parseBody(request, patientCreateSchema)
   if (error) return error
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
       data: { ...data, password: await bcrypt.hash(data.password, 12) },
       select: patientSelect,
     })
-    await audit("admin", "CREATE", "Patient", patient.id)
+    await audit(actorOf(staff), "CREATE", "Patient", patient.id)
     return Response.json({ data: patient }, { status: 201 })
   } catch (e) {
     if ((e as { code?: string })?.code === "P2002") {

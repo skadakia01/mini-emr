@@ -2,6 +2,7 @@ import "next-auth"
 
 declare module "next-auth" {
   interface Session {
+    loginAt?: number
     user: {
       id: string
       firstName: string
@@ -23,5 +24,6 @@ declare module "next-auth/jwt" {
     id: string
     firstName: string
     lastName: string
+    loginAt?: number
   }
 }

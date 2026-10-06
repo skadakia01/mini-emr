@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { medications } from "@/config/medications"
+import { apiFetch } from "@/lib/client-fetch"
 
 const schema = z.object({
   medicationName: z.string().min(1, "Select a medication"),
@@ -84,13 +85,14 @@ export default function PrescriptionForm({ patientId, prescription, onSuccess }:
       const url = isEdit ? `/api/prescriptions/${prescription!.id}` : "/api/prescriptions"
       const method = isEdit ? "PUT" : "POST"
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error ?? "Failed to save prescription")
+      try {
+        await apiFetch(url, method, payload)
+      } catch (err) {
+        // Server-side allergy check: prescriber must explicitly acknowledge to proceed (audited).
+        if ((err as { code?: string }).code !== "ALLERGY_CONFLICT") throw err
+        if (!confirm(`⚠️ ${(err as Error).message}\n\nPrescribe anyway?`)) return
+        await apiFetch(url, method, { ...payload, overrideAllergy: true })
+      }
 
       toast.success(isEdit ? "Prescription updated" : "Prescription added")
       onSuccess()

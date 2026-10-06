@@ -1,8 +1,8 @@
 import { addDays, addMonths, format, isBefore } from "date-fns"
-import { redirect } from "next/navigation"
 import Link from "next/link"
-import { requirePatientSession, getPatientFromSession } from "@/lib/auth-guard"
-import { expandRefills, type PrescriptionLike } from "@/lib/schedule-utils"
+import { requirePatient } from "@/lib/auth-guard"
+import { expandRefills } from "@/lib/schedule-utils"
+import RequestRefillButton from "@/components/portal/RequestRefillButton"
 import { Pill, ChevronLeft, AlertTriangle, RefreshCw, Package } from "lucide-react"
 
 export const dynamic = "force-dynamic"
@@ -19,15 +19,13 @@ const REFILL_COLOR: Record<string, string> = {
 }
 
 export default async function PrescriptionsPage() {
-  await requirePatientSession()
-  const patient = await getPatientFromSession()
-  if (!patient) redirect("/")
+  const patient = await requirePatient()
 
   const now = new Date()
   const soonThreshold = addDays(now, 7)
   const threeMonths = addMonths(now, 3)
 
-  const rxMap = new Map<number, { prescription: PrescriptionLike; refillDates: Date[] }>()
+  const rxMap = new Map<number, { prescription: (typeof patient.prescriptions)[number]; refillDates: Date[] }>()
   const expanded = expandRefills(patient.prescriptions, now, threeMonths)
   for (const { prescription, refillDate } of expanded) {
     if (!rxMap.has(prescription.id)) {
@@ -104,9 +102,22 @@ export default async function PrescriptionsPage() {
                       </div>
                     </div>
                   </div>
-                  <span className={`text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0 ${REFILL_COLOR[rx.refillSchedule]}`}>
-                    {REFILL_LABEL[rx.refillSchedule]}
-                  </span>
+                  <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                    <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${REFILL_COLOR[rx.refillSchedule]}`}>
+                      {REFILL_LABEL[rx.refillSchedule]}
+                    </span>
+                    {(() => {
+                      const req = rx.refillRequests[0]
+                      if (req?.status === "PENDING") return <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Refill requested · pending review</span>
+                      return (
+                        <>
+                          {req?.status === "APPROVED" && <span className="text-xs font-medium text-green-700 dark:text-green-300">Last request approved</span>}
+                          {req?.status === "DENIED" && <span className="text-xs font-medium text-red-700 dark:text-red-300">Last request denied: call the office</span>}
+                          <RequestRefillButton prescriptionId={rx.id} name={`${rx.medicationName} ${rx.dosage}`} />
+                        </>
+                      )
+                    })()}
+                  </div>
                 </div>
 
                 {/* Refill dates */}
@@ -120,7 +131,7 @@ export default async function PrescriptionsPage() {
                           key={d.getTime()}
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium ${
                             soon
-                              ? "bg-amber-100 dark:bg-amber-500/20 text-amber-800 border border-amber-200 dark:border-amber-500/30"
+                              ? "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
                               : "bg-muted text-foreground/80 border border-border"
                           }`}
                         >

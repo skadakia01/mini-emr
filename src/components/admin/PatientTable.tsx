@@ -38,34 +38,32 @@ function formatDate(val: string | null) {
   }).format(new Date(val))
 }
 
-export default function PatientTable({ patients }: { patients: Patient[] }) {
-  const [search, setSearch] = useState("")
+// Search is server-side: a plain GET form updates ?q= (works without JS, results are shareable URLs).
+export default function PatientTable({ patients, q }: { patients: Patient[]; q: string }) {
   const [newOpen, setNewOpen] = useState(false)
-
-  const filtered = patients.filter((p) => {
-    const q = search.toLowerCase()
-    return (
-      p.firstName.toLowerCase().includes(q) ||
-      p.lastName.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q)
-    )
-  })
-
+  
   return (
     <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Input
-          placeholder="Search by name or email…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-sm"
-        />
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <h2 className="text-base font-semibold text-foreground mr-auto">Patients</h2>
+        <form action="/admin" method="get" role="search" className="flex gap-2">
+          <Input
+            name="q"
+            type="search"
+            placeholder="Search name, email, phone…"
+            defaultValue={q}
+            aria-label="Search patients"
+            className="w-64"
+          />
+          <Button type="submit" variant="outline">Search</Button>
+          {q && <Link href="/admin"><Button type="button" variant="ghost">Clear</Button></Link>}
+        </form>
         <Button onClick={() => setNewOpen(true)}>+ New Patient</Button>
       </div>
 
-      {filtered.length === 0 ? (
+      {patients.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
-          {search ? "No patients match your search." : "No patients yet."}
+          {q ? `No patients match “${q}”.` : "No patients yet."}
         </div>
       ) : (
         <div className="bg-card rounded-lg border border-border overflow-hidden">
@@ -82,7 +80,7 @@ export default function PatientTable({ patients }: { patients: Patient[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((p) => (
+              {patients.map((p) => (
                 <TableRow key={p.id} className="hover:bg-muted transition-colors">
                   <TableCell className="font-medium">
                     {p.firstName} {p.lastName}

@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { audit, parseBody, parseId, requireAdmin } from "@/lib/api"
+import { actorOf, audit, parseBody, parseId, requireStaff } from "@/lib/api"
 import { appointmentCreateSchema } from "@/lib/validation"
 
 export async function GET(request: NextRequest) {
-  const denied = await requireAdmin()
+  const { denied } = await requireStaff("patient:read")
   if (denied) return denied
   const patientId = parseId(request.nextUrl.searchParams.get("patientId") ?? "")
   if (!patientId) return Response.json({ error: "patientId query param is required" }, { status: 400 })
@@ -14,14 +14,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAdmin()
+  const { staff, denied } = await requireStaff("appointment:write")
   if (denied) return denied
   const { data, error } = await parseBody(request, appointmentCreateSchema)
   if (error) return error
 
   try {
     const appointment = await prisma.appointment.create({ data })
-    await audit("admin", "CREATE", "Appointment", appointment.id)
+    await audit(actorOf(staff), "CREATE", "Appointment", appointment.id)
     return Response.json({ data: appointment }, { status: 201 })
   } catch (e) {
     if ((e as { code?: string })?.code === "P2003") {

@@ -24,15 +24,28 @@ function toRefillSchedule(schedule: RefillValue) {
 }
 
 async function main() {
+  // The seed wipes every table. Never let it run against real patient data by accident.
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DESTRUCTIVE_SEED !== "yes") {
+    throw new Error("Refusing to seed: NODE_ENV=production. Set ALLOW_DESTRUCTIVE_SEED=yes for a demo database.")
+  }
   const rawUrl =
     "https://gist.githubusercontent.com/sbraford/73f63d75bb995b6597754c1707e40cc2/raw/"
   const res = await fetch(rawUrl)
   if (!res.ok) throw new Error(`Failed to fetch seed data: ${res.statusText}`)
   const data = await res.json()
 
-  await prisma.prescription.deleteMany()
-  await prisma.appointment.deleteMany()
-  await prisma.patient.deleteMany()
+  // Dev/demo only — wipes everything.
+  await prisma.auditLog.deleteMany()
+  await prisma.clinicalNote.deleteMany()
+  await prisma.patient.deleteMany() // cascades appointments, prescriptions, allergies, tokens, requests
+  await prisma.staff.deleteMany()
+
+  const staffPassword = await bcrypt.hash("Staff123!", 12)
+  const [, clinician] = await Promise.all([
+    prisma.staff.create({ data: { name: "Alex Admin", email: "admin@mini-emr.dev", role: "ADMIN", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Dr. Casey Clinician", email: "clinician@mini-emr.dev", role: "CLINICIAN", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Frankie FrontDesk", email: "frontdesk@mini-emr.dev", role: "FRONT_DESK", password: staffPassword } }),
+  ])
 
   for (const user of data.users) {
     const [firstName, ...rest] = (user.name as string).split(" ")
@@ -43,7 +56,7 @@ async function main() {
       data: {
         firstName,
         lastName,
-        email: user.email,
+        email: user.email.toLowerCase(),
         password: hashedPassword,
       },
     })
@@ -73,7 +86,19 @@ async function main() {
     }
   }
 
-  console.log(`Seeded ${data.users.length} patients with appointments and prescriptions.`)
+  // Demo clinical data on the first patient.
+  const first = await prisma.patient.findFirstOrThrow({ orderBy: { id: "asc" } })
+  await prisma.allergy.createMany({
+    data: [
+      { patientId: first.id, substance: "Penicillin", reaction: "Hives", severity: "SEVERE" },
+      { patientId: first.id, substance: "Lexapro", reaction: "Nausea", severity: "MILD" },
+    ],
+  })
+  await prisma.clinicalNote.create({
+    data: { patientId: first.id, authorId: clinician.id, body: "Initial intake. BP 128/82. Continue current medications; follow up in 4 weeks." },
+  })
+
+  console.log(`Seeded ${data.users.length} patients and 3 staff (password Staff123!).`)
 }
 
 main()

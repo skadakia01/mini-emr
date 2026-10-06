@@ -3,11 +3,17 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import { expandAppointments, expandRefills } from "./schedule-utils"
-import { createAdminToken, verifyAdminToken } from "./admin-session"
+import { createStaffToken, parseStaffToken } from "./staff-token"
+import { can } from "./staff-session"
+import { matchingAllergies } from "./clinical"
+import { patientSearchWhere } from "./search"
+import { hashResetToken, newResetToken } from "./passwords"
+import { isOccurrence } from "./schedule-utils"
 import { appointmentUpdateSchema, prescriptionCreateSchema, patientCreateSchema } from "./validation"
 import { rateLimit } from "./api"
 
 process.env.ADMIN_SESSION_SECRET ??= "x".repeat(32) // read lazily at sign time
+process.env.DATABASE_URL ??= "postgresql://unused/unused" // Prisma client is constructed but never queried
 
 const day = (s: string) => new Date(`${s}T10:00:00Z`)
 
@@ -28,15 +34,57 @@ test("quarterly refills skip ahead correctly", () => {
   assert.deepEqual(out.map((o) => o.refillDate.toISOString().slice(0, 10)), ["2026-02-15", "2026-05-15"])
 })
 
-test("admin token: valid, expired, tampered", () => {
+test("staff token: valid, expired, tampered, malformed", () => {
   const now = Date.now()
-  const token = createAdminToken(now)
-  assert.equal(verifyAdminToken(token, now), true)
-  assert.equal(verifyAdminToken(token, now + 9 * 3600_000), false)
-  const [, sig] = token.split(".")
-  assert.equal(verifyAdminToken(`${now + 999_999_999}.${sig}`, now), false)
-  assert.equal(verifyAdminToken("garbage", now), false)
-  assert.equal(verifyAdminToken(undefined, now), false)
+  const token = createStaffToken(7, now)
+  assert.deepEqual(parseStaffToken(token, now), { staffId: 7, issuedAt: now })
+  assert.equal(parseStaffToken(token, now + 9 * 3600_000), null)
+  const [, iat, exp, sig] = token.split(".")
+  assert.equal(parseStaffToken(`1.${iat}.${exp}.${sig}`, now), null, "can't swap in another staff id")
+  assert.equal(parseStaffToken(`7.${iat}.${Number(exp) + 1}.${sig}`, now), null, "can't extend expiry")
+  assert.equal(parseStaffToken("garbage", now), null)
+  assert.equal(parseStaffToken(undefined, now), null)
+})
+
+test("permission matrix: least privilege per role", () => {
+  assert.equal(can("FRONT_DESK", "appointment:write"), true)
+  assert.equal(can("FRONT_DESK", "prescription:write"), false)
+  assert.equal(can("FRONT_DESK", "clinical:read"), false)
+  assert.equal(can("CLINICIAN", "prescription:write"), true)
+  assert.equal(can("CLINICIAN", "staff:manage"), false)
+  assert.equal(can("CLINICIAN", "patient:delete"), false)
+  assert.equal(can("ADMIN", "audit:read"), true)
+})
+
+test("allergy matching is case-insensitive and two-way", () => {
+  const allergies = [{ substance: "lexapro", severity: "SEVERE" }, { substance: "Penicillin", severity: "MILD" }]
+  assert.deepEqual(matchingAllergies(allergies, "Lexapro").map((a) => a.substance), ["lexapro"])
+  assert.equal(matchingAllergies(allergies, "Metformin").length, 0)
+  assert.equal(matchingAllergies([{ substance: " ", severity: "MILD" }], "Diovan").length, 0, "blank substance never matches")
+})
+
+test("occurrence status comes from outcomes; unrecorded is SCHEDULED", () => {
+  const appt = {
+    id: 1, patientId: 1, providerName: "Dr A", dateTime: day("2026-01-01"), repeatSchedule: "WEEKLY" as const, endDate: null,
+    outcomes: [{ occurrenceAt: day("2026-01-08"), status: "NO_SHOW" as const }],
+  }
+  const out = expandAppointments([appt], day("2026-01-01"), day("2026-01-15"))
+  assert.deepEqual(out.map((o) => o.status), ["SCHEDULED", "NO_SHOW", "SCHEDULED"])
+  assert.equal(isOccurrence(appt, day("2026-01-15")), true)
+  assert.equal(isOccurrence(appt, day("2026-01-16")), false)
+})
+
+test("search: every word must match some field", () => {
+  const w = patientSearchWhere("  mark   john ")
+  assert.equal((w.AND as unknown[]).length, 2)
+  assert.deepEqual(patientSearchWhere("").AND, [])
+})
+
+test("reset tokens: only the hash is stored, and it matches", () => {
+  const { token, tokenHash } = newResetToken()
+  assert.notEqual(token, tokenHash)
+  assert.equal(hashResetToken(token), tokenHash)
+  assert.ok(token.length >= 40)
 })
 
 test("update schemas strip fields that must not be mass-assigned", () => {

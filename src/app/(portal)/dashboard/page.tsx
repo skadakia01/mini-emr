@@ -1,24 +1,21 @@
 import { addDays, format } from "date-fns"
-import { redirect } from "next/navigation"
 import Link from "next/link"
-import { requirePatientSession, getPatientFromSession } from "@/lib/auth-guard"
+import { requirePatient } from "@/lib/auth-guard"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle } from "lucide-react"
+import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
-  await requirePatientSession()
-  const patient = await getPatientFromSession()
-  if (!patient) redirect("/")
+  const patient = await requirePatient()
 
   const now = new Date()
   const weekEnd = addDays(now, 7)
   const hour = now.getHours()
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 
-  const upcomingAppts = expandAppointments(patient.appointments, now, weekEnd)
+  const upcomingAppts = expandAppointments(patient.appointments, now, weekEnd).filter((o) => o.status !== "CANCELLED")
   const upcomingRxs = expandRefills(patient.prescriptions, now, weekEnd)
 
   return (
@@ -165,6 +162,14 @@ export default async function DashboardPage() {
                 <span className="text-foreground/70">{patient.phone}</span>
               </div>
             )}
+            <div className="flex items-start gap-3 text-sm">
+              <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <span className="text-foreground/70">
+                {patient.allergies.length === 0
+                  ? "No known allergies"
+                  : `Allergies: ${patient.allergies.map((a) => a.substance).join(", ")}`}
+              </span>
+            </div>
             {patient.dateOfBirth && (
               <div className="flex items-center gap-3 text-sm">
                 <Cake className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />

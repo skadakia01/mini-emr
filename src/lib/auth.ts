@@ -3,8 +3,9 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { audit, rateLimit } from "@/lib/api"
+import { DUMMY_HASH } from "@/lib/passwords"
 
-const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12)
+
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 }, // 8h — PHI shouldn't sit behind a 30-day token
@@ -45,6 +46,7 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id
         token.firstName = user.firstName
         token.lastName = user.lastName
+        token.loginAt = Date.now()
       }
       return token
     },
@@ -53,6 +55,7 @@ export const authOptions: NextAuthOptions = {
         session.user.id = token.id as string
         session.user.firstName = token.firstName as string
         session.user.lastName = token.lastName as string
+        session.loginAt = token.loginAt
       }
       return session
     },

@@ -1,9 +1,10 @@
-import { addMonths, format, isToday, isTomorrow } from "date-fns"
-import { redirect } from "next/navigation"
+import { addHours, addMinutes, addMonths, format, isToday, isTomorrow } from "date-fns"
 import Link from "next/link"
-import { requirePatientSession, getPatientFromSession } from "@/lib/auth-guard"
-import { expandAppointments, type AppointmentOccurrence } from "@/lib/schedule-utils"
+import { requirePatient } from "@/lib/auth-guard"
+import { expandAppointments } from "@/lib/schedule-utils"
 import { Calendar, CalendarPlus, Clock, ChevronLeft, RefreshCw } from "lucide-react"
+import StatusBadge from "@/components/shared/StatusBadge"
+import CancelVisitButton from "@/components/portal/CancelVisitButton"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Appointments" }
@@ -22,15 +23,13 @@ function dateLabel(date: Date) {
 }
 
 export default async function AppointmentsPage() {
-  await requirePatientSession()
-  const patient = await getPatientFromSession()
-  if (!patient) redirect("/")
+  const patient = await requirePatient()
 
   const now = new Date()
   const threeMonths = addMonths(now, 3)
   const expanded = expandAppointments(patient.appointments, now, threeMonths)
 
-  const grouped = expanded.reduce<Record<string, AppointmentOccurrence[]>>((acc, occ) => {
+  const grouped = expanded.reduce<Record<string, typeof expanded>>((acc, occ) => {
     const key = format(occ.occurrenceDate, "MMMM yyyy")
     if (!acc[key]) acc[key] = []
     acc[key].push(occ)
@@ -86,17 +85,20 @@ export default async function AppointmentsPage() {
               </div>
 
               <div className="space-y-3">
-                {occs.map(({ appointment, occurrenceDate }) => {
+                {occs.map(({ appointment, occurrenceDate, status }) => {
                   const repeat = REPEAT_LABEL[appointment.repeatSchedule]
                   const isRecurring = appointment.repeatSchedule !== "NONE"
+                  const cancelled = status === "CANCELLED"
+                  // Online cancellation needs 24h notice (enforced server-side too).
+                  const cancellable = status === "SCHEDULED" && occurrenceDate > addHours(now, 24)
                   return (
                     <div
                       key={`${appointment.id}-${occurrenceDate.getTime()}`}
-                      className="bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+                      className={`bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow ${cancelled ? "opacity-60" : ""}`}
                     >
                       <div className="flex items-stretch">
                         {/* Date column */}
-                        <div className="w-16 bg-blue-600 flex flex-col items-center justify-center py-4 flex-shrink-0">
+                        <div className={`w-16 ${cancelled ? "bg-muted-foreground" : "bg-blue-600"} flex flex-col items-center justify-center py-4 flex-shrink-0`}>
                           <span className="text-blue-200 text-xs font-medium uppercase">
                             {format(occurrenceDate, "MMM")}
                           </span>
@@ -111,16 +113,25 @@ export default async function AppointmentsPage() {
                         {/* Content */}
                         <div className="flex-1 px-5 py-4 flex items-center justify-between gap-4">
                           <div>
-                            <p className="font-semibold text-foreground">{appointment.providerName}</p>
+                            <p className={`font-semibold text-foreground ${cancelled ? "line-through" : ""}`}>{appointment.providerName}</p>
                             <div className="flex items-center gap-1.5 mt-1.5">
                               <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                              <span className="text-sm text-muted-foreground">{dateLabel(occurrenceDate)} at {format(occurrenceDate, "h:mm a")}</span>
+                              <span className="text-sm text-muted-foreground">{dateLabel(occurrenceDate)} · {format(occurrenceDate, "h:mm")}–{format(addMinutes(occurrenceDate, appointment.durationMinutes), "h:mm a")}</span>
                             </div>
                           </div>
                           <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                            <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${repeat.color}`}>
-                              {repeat.label}
-                            </span>
+                            {status === "SCHEDULED" ? (
+                              <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${repeat.color}`}>
+                                {repeat.label}
+                              </span>
+                            ) : <StatusBadge status={status} />}
+                            {cancellable && (
+                              <CancelVisitButton
+                                appointmentId={appointment.id}
+                                occurrenceAt={occurrenceDate.toISOString()}
+                                label={format(occurrenceDate, "EEE, MMM d 'at' h:mm a")}
+                              />
+                            )}
                             {isRecurring && (
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <RefreshCw className="w-3 h-3" />

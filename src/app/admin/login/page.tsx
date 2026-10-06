@@ -2,9 +2,10 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Stethoscope, Lock, Eye, EyeOff, Loader2, Shield } from "lucide-react"
+import { Stethoscope, Lock, Mail, Eye, EyeOff, Loader2, Shield } from "lucide-react"
 
 export default function AdminLoginPage() {
+  const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState("")
@@ -18,12 +19,13 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email, password }),
       })
       if (res.ok) {
         window.location.href = "/admin"
       } else {
-        setError("Incorrect admin password. Please try again.")
+        const json = await res.json().catch(() => ({}))
+        setError(res.status === 429 ? json.error : "Incorrect email or password. Please try again.")
       }
     } catch {
       setError("Something went wrong. Try again.")
@@ -52,7 +54,7 @@ export default function AdminLoginPage() {
           <div className="w-16 h-16 bg-indigo-500/20 border border-indigo-500/30 rounded-2xl flex items-center justify-center mb-6">
             <Shield className="w-8 h-8 text-indigo-400" />
           </div>
-          <h2 className="text-3xl font-bold text-white mb-3">Admin Portal</h2>
+          <h2 className="text-3xl font-bold text-white mb-3">Staff Portal</h2>
           <p className="text-indigo-200 text-base leading-relaxed max-w-sm">
             Secure access to manage patients, appointments, and prescriptions across your practice.
           </p>
@@ -62,7 +64,7 @@ export default function AdminLoginPage() {
               "Manage all patient records",
               "Schedule & edit appointments",
               "Track prescription refills",
-              "Monitor patient health data",
+              "Role-based access for your whole team",
             ].map((item) => (
               <div key={item} className="flex items-center gap-3">
                 <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full flex-shrink-0" />
@@ -86,8 +88,8 @@ export default function AdminLoginPage() {
           </div>
 
           <div className="mb-8">
-            <h1 className="text-2xl font-bold text-foreground mb-1">Admin sign in</h1>
-            <p className="text-muted-foreground text-sm">Enter your admin password to access the dashboard</p>
+            <h1 className="text-2xl font-bold text-foreground mb-1">Staff sign in</h1>
+            <p className="text-muted-foreground text-sm">Sign in with your staff account</p>
           </div>
 
           {error && (
@@ -101,23 +103,42 @@ export default function AdminLoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-foreground/80 mb-2">
-                Admin Password
+              <label htmlFor="staff-email" className="block text-sm font-semibold text-foreground/80 mb-2">Email</label>
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <input
+                  id="staff-email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@clinic.com"
+                  required
+                  autoFocus
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm transition-all bg-muted focus:bg-card"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="staff-password" className="block text-sm font-semibold text-foreground/80 mb-2">
+                Password
               </label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <input
+                  id="staff-password"
+                  autoComplete="current-password"
                   type={showPass ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter admin password"
+                  placeholder="Enter your password"
                   required
-                  autoFocus
                   className="w-full pl-10 pr-11 py-3 rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm transition-all bg-muted focus:bg-card"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
+                  aria-label={showPass ? "Hide password" : "Show password"}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground/70 transition-colors"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -127,7 +148,7 @@ export default function AdminLoginPage() {
 
             <button
               type="submit"
-              disabled={loading || !password}
+              disabled={loading || !email || !password}
               className="w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm shadow-sm shadow-indigo-200"
             >
               {loading ? (
@@ -136,7 +157,7 @@ export default function AdminLoginPage() {
                   Signing in…
                 </>
               ) : (
-                "Sign in to Admin"
+                "Sign in"
               )}
             </button>
           </form>

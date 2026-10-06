@@ -21,35 +21,95 @@ enum RefillSchedule {
   QUARTERLY
 }
 
+enum StaffRole {
+  ADMIN
+  CLINICIAN
+  FRONT_DESK
+}
+
+// Occurrences without an outcome row are SCHEDULED.
+enum OccurrenceStatus {
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum RefillRequestStatus {
+  PENDING
+  APPROVED
+  DENIED
+}
+
+model Staff {
+  id                Int       @id @default(autoincrement())
+  name              String
+  email             String    @unique
+  password          String
+  role              StaffRole
+  active            Boolean   @default(true)
+  // Sessions issued before this are rejected (password change / forced logout).
+  passwordChangedAt DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  notes ClinicalNote[]
+}
+
 model Patient {
-  id          Int       @id @default(autoincrement())
-  firstName   String
-  lastName    String
-  email       String    @unique
-  password    String
-  dateOfBirth DateTime?
-  phone       String?
-  address     String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id                Int       @id @default(autoincrement())
+  firstName         String
+  lastName          String
+  email             String    @unique
+  password          String
+  dateOfBirth       DateTime?
+  phone             String?
+  address           String?
+  // Sessions issued before this are rejected.
+  passwordChangedAt DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   appointments  Appointment[]
   prescriptions Prescription[]
+  allergies     Allergy[]
+  notes         ClinicalNote[]
+  resetTokens   PasswordResetToken[]
 }
 
 model Appointment {
-  id             Int            @id @default(autoincrement())
-  patientId      Int
-  providerName   String
-  dateTime       DateTime
-  repeatSchedule RepeatSchedule @default(NONE)
-  endDate        DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id              Int            @id @default(autoincrement())
+  patientId       Int
+  providerName    String
+  dateTime        DateTime
+  repeatSchedule  RepeatSchedule @default(NONE)
+  endDate         DateTime?
+  durationMinutes Int            @default(30)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient  Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  outcomes AppointmentOutcome[]
 
   @@index([patientId])
+}
+
+model AppointmentOutcome {
+  id            Int              @id @default(autoincrement())
+  appointmentId Int
+  occurrenceAt  DateTime
+  status        OccurrenceStatus
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, occurrenceAt])
 }
 
 model Prescription {
@@ -63,7 +123,8 @@ model Prescription {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient        Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  refillRequests RefillRequest[]
 
   @@index([patientId])
 }
@@ -79,4 +140,58 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+  @@index([actor])
+}
+
+model Allergy {
+  id        Int             @id @default(autoincrement())
+  patientId Int
+  substance String
+  reaction  String?
+  severity  AllergySeverity @default(MODERATE)
+  createdAt DateTime        @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+// Append-only: clinical records are amended with a new note, never edited.
+model ClinicalNote {
+  id        Int      @id @default(autoincrement())
+  patientId Int
+  authorId  Int
+  body      String
+  createdAt DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  author  Staff   @relation(fields: [authorId], references: [id])
+
+  @@index([patientId, createdAt])
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  tokenHash String    @unique // sha256 of the emailed token; the raw token is never stored
+  patientId Int
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model RefillRequest {
+  id             Int                 @id @default(autoincrement())
+  prescriptionId Int
+  status         RefillRequestStatus @default(PENDING)
+  note           String?
+  decidedById    Int?
+  createdAt      DateTime            @default(now())
+  decidedAt      DateTime?
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([prescriptionId])
 }

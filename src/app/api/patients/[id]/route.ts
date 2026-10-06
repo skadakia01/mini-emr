@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
-import { audit, parseBody, parseId, patientSelect, requireAdmin } from "@/lib/api"
+import { actorOf, audit, parseBody, parseId, patientSelect, requireStaff } from "@/lib/api"
 import { patientUpdateSchema } from "@/lib/validation"
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -9,7 +9,7 @@ const notFound = () => Response.json({ error: "Patient not found" }, { status: 4
 const code = (e: unknown) => (e as { code?: string })?.code
 
 export async function GET(_req: NextRequest, { params }: Ctx) {
-  const denied = await requireAdmin()
+  const { denied } = await requireStaff("patient:read")
   if (denied) return denied
   const id = parseId((await params).id)
   if (!id) return notFound()
@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 }
 
 export async function PUT(request: NextRequest, { params }: Ctx) {
-  const denied = await requireAdmin()
+  const { staff, denied } = await requireStaff("patient:write")
   if (denied) return denied
   const id = parseId((await params).id)
   if (!id) return notFound()
@@ -35,7 +35,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
       data: { ...data, password: data.password ? await bcrypt.hash(data.password, 12) : undefined },
       select: patientSelect,
     })
-    await audit("admin", "UPDATE", "Patient", id)
+    await audit(actorOf(staff), "UPDATE", "Patient", id)
     return Response.json({ data: patient })
   } catch (e) {
     if (code(e) === "P2025") return notFound()
@@ -45,14 +45,14 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
-  const denied = await requireAdmin()
+  const { staff, denied } = await requireStaff("patient:delete")
   if (denied) return denied
   const id = parseId((await params).id)
   if (!id) return notFound()
 
   try {
     await prisma.patient.delete({ where: { id } })
-    await audit("admin", "DELETE", "Patient", id)
+    await audit(actorOf(staff), "DELETE", "Patient", id)
     return Response.json({ data: { deleted: true } })
   } catch (e) {
     if (code(e) === "P2025") return notFound()

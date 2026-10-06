@@ -1,6 +1,6 @@
 import { headers } from "next/headers"
 import { z } from "zod"
-import { isAdmin } from "@/lib/admin-session"
+import { can, getCurrentStaff, type CurrentStaff, type Permission } from "@/lib/staff-session"
 import { prisma } from "@/lib/prisma"
 
 // Never select `password`.
@@ -16,10 +16,17 @@ export const patientSelect = {
   updatedAt: true,
 } as const
 
-/** Returns a 401 response when the caller is not an admin, otherwise null. */
-export async function requireAdmin() {
-  return (await isAdmin()) ? null : Response.json({ error: "Unauthorized" }, { status: 401 })
+type StaffCheck = { staff: CurrentStaff; denied: null } | { staff: null; denied: Response }
+
+/** 401 when signed out, 403 when the role lacks the permission. */
+export async function requireStaff(permission: Permission): Promise<StaffCheck> {
+  const staff = await getCurrentStaff()
+  if (!staff) return { staff: null, denied: Response.json({ error: "Unauthorized" }, { status: 401 }) }
+  if (!can(staff.role, permission)) return { staff: null, denied: Response.json({ error: "Forbidden" }, { status: 403 }) }
+  return { staff, denied: null }
 }
+
+export const actorOf = (staff: { id: number }) => `staff:${staff.id}`
 
 export async function parseBody<T extends z.ZodType>(req: Request, schema: T) {
   const result = schema.safeParse(await req.json().catch(() => null))
