@@ -28,6 +28,6 @@ export const getPatientFromSession = cache(async () => {
 /** For portal pages: the signed-in patient, or a redirect to the login page. */
 export async function requirePatient() {
   const patient = await getPatientFromSession()
-  if (!patient) redirect("/")
+  if (!patient) redirect("/login")
   return patient
 }

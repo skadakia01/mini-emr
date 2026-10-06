@@ -1,23 +1,25 @@
-import AdminNav from "@/components/admin/AdminNav"
+import AdminShell from "@/components/admin/AdminShell"
+import { prisma } from "@/lib/prisma"
 import { can, getCurrentStaff } from "@/lib/staff-session"
 
 // Pages still call requireStaffPage(); layouts don't re-run on client navigation.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const staff = await getCurrentStaff()
-  return (
-    <div className="min-h-screen bg-background">
-      {staff && (
-        <AdminNav
-          name={staff.name}
-          role={staff.role}
-          links={[
-            { href: "/admin", label: "Dashboard" },
-            ...(can(staff.role, "staff:manage") ? [{ href: "/admin/staff", label: "Staff" }] : []),
-            ...(can(staff.role, "audit:read") ? [{ href: "/admin/audit", label: "Audit log" }] : []),
-          ]}
-        />
-      )}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">{children}</main>
-    </div>
-  )
+  if (!staff) return <main className="min-h-screen bg-background">{children}</main>
+
+  const [unread, pendingRefills] = await Promise.all([
+    can(staff.role, "message:read") ? prisma.messageThread.count({ where: { unreadByStaff: true } }) : 0,
+    can(staff.role, "refill:decide") ? prisma.refillRequest.count({ where: { status: "PENDING" } }) : 0,
+  ])
+  const nav = [
+    { href: "/admin", label: "Dashboard", icon: "dashboard" as const, badge: pendingRefills },
+    { href: "/admin/patients", label: "Patients", icon: "patients" as const },
+    { href: "/admin/schedule", label: "Schedule", icon: "schedule" as const },
+    ...(can(staff.role, "message:read") ? [{ href: "/admin/inbox", label: "Inbox", icon: "inbox" as const, badge: unread }] : []),
+    ...(can(staff.role, "staff:manage") ? [{ href: "/admin/staff", label: "Staff", icon: "staff" as const }] : []),
+    ...(can(staff.role, "audit:read") ? [{ href: "/admin/audit", label: "Audit log", icon: "audit" as const }] : []),
+    ...(can(staff.role, "waitlist:read") ? [{ href: "/admin/waitlist", label: "Waitlist", icon: "waitlist" as const }] : []),
+  ]
+
+  return <AdminShell name={staff.name} role={staff.role} nav={nav}>{children}</AdminShell>
 }

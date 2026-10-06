@@ -17,9 +17,15 @@ import DeleteConfirmDialog from "./DeleteConfirmDialog"
 import VisitsPanel, { type Visit } from "./VisitsPanel"
 import ClinicalPanel, { SEVERITY_STYLE, type Allergy, type Note } from "./ClinicalPanel"
 import { apiFetch } from "@/lib/client-fetch"
+import PatientOverview from "./PatientOverview"
+import VitalsView, { type VitalRow } from "@/components/clinical/VitalsView"
+import LabsTable, { type LabRow } from "@/components/clinical/LabsTable"
+import ProblemList, { type ProblemRow } from "@/components/clinical/ProblemList"
+import { LabForm, ProblemForm, VitalsForm } from "@/components/clinical/ChartEntryForms"
+import NewThreadButton from "@/components/messages/NewThreadButton"
 import {
   Mail, Phone, MapPin, Calendar, Pill, Edit2, Plus, Trash2,
-  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle,
+  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle, LayoutGrid, HeartPulse, FlaskConical,
 } from "lucide-react"
 
 type Appointment = {
@@ -54,6 +60,9 @@ type Patient = {
   prescriptions: (Prescription & { refillRequests: { status: "PENDING" | "APPROVED" | "DENIED" }[] })[]
   allergies: Allergy[]
   notes: Note[]
+  problems: ProblemRow[]
+  vitals: VitalRow[]
+  labResults: LabRow[]
 }
 
 type Perms = {
@@ -63,9 +72,10 @@ type Perms = {
   writePrescriptions: boolean
   readClinical: boolean
   writeClinical: boolean
+  message: boolean
 }
 
-type Tab = "appointments" | "visits" | "prescriptions" | "clinical"
+type Tab = "overview" | "appointments" | "visits" | "prescriptions" | "vitals" | "labs" | "clinical"
 
 const REPEAT_LABEL: Record<string, string> = {
   NONE: "One-time", WEEKLY: "Weekly", BIWEEKLY: "Biweekly", MONTHLY: "Monthly",
@@ -101,7 +111,7 @@ function fmtDateTime(val: string) {
 
 export default function PatientDetailClient({ patient, visits, perms }: { patient: Patient; visits: Visit[]; perms: Perms }) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>("appointments")
+  const [tab, setTab] = useState<Tab>("overview")
   const [sendingReset, setSendingReset] = useState(false)
 
   async function sendReset() {
@@ -118,10 +128,17 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
   }
 
   const tabs: { id: Tab; label: string; icon: typeof Calendar; count?: number }[] = [
+    { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "appointments", label: "Appointments", icon: Calendar, count: patient.appointments.length },
     { id: "visits", label: "Visits", icon: ClipboardList, count: visits.length },
     { id: "prescriptions", label: "Prescriptions", icon: Pill, count: patient.prescriptions.length },
-    ...(perms.readClinical ? [{ id: "clinical" as const, label: "Clinical", icon: Stethoscope, count: patient.notes.length }] : []),
+    ...(perms.readClinical
+      ? [
+          { id: "vitals" as const, label: "Vitals", icon: HeartPulse, count: patient.vitals.length },
+          { id: "labs" as const, label: "Labs", icon: FlaskConical, count: patient.labResults.length },
+          { id: "clinical" as const, label: "Clinical", icon: Stethoscope, count: patient.problems.filter((p) => p.status === "ACTIVE").length },
+        ]
+      : []),
   ]
 
   const [editPatientOpen, setEditPatientOpen] = useState(false)
@@ -202,6 +219,15 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
 
           <div className="flex flex-col items-end gap-4 flex-shrink-0">
             <div className="flex gap-2 flex-wrap justify-end">
+            {perms.message && (
+              <NewThreadButton
+                endpoint="/api/threads"
+                threadHref="/admin/inbox"
+                patientId={patient.id}
+                label="Message"
+                className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg transition-colors"
+              />
+            )}
             {perms.editPatient && <>
             <button
               onClick={sendReset}
@@ -277,12 +303,12 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
           >
             <Icon className="w-4 h-4" />
             {label}
-            <span className={cn(
+{count !== undefined && (<span className={cn(
               "text-xs rounded-full px-2 py-0.5 font-bold transition-colors",
               tab === t ? "bg-indigo-600 text-white" : "bg-muted-foreground/15 text-muted-foreground",
             )}>
               {count}
-            </span>
+            </span>)}
           </button>
         ))}
       </div>
@@ -378,7 +404,41 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
         </div>
       )}
 
+      {tab === "overview" && (
+        <PatientOverview
+          problems={patient.problems}
+          vitals={patient.vitals}
+          labs={patient.labResults}
+          visits={visits}
+          meds={patient.prescriptions}
+          lastNote={patient.notes[0]}
+          clinical={perms.readClinical}
+        />
+      )}
+
       {tab === "visits" && <VisitsPanel visits={visits} canEdit={perms.writeAppointments} />}
+
+      {tab === "vitals" && perms.readClinical && (
+        <div className="space-y-4">
+          {perms.writeClinical && <VitalsForm patientId={patient.id} />}
+          <VitalsView vitals={patient.vitals} />
+        </div>
+      )}
+
+      {tab === "labs" && perms.readClinical && (
+        <div className="space-y-4">
+          {perms.writeClinical && <LabForm patientId={patient.id} />}
+          <LabsTable labs={patient.labResults} canDelete={perms.writeClinical} />
+        </div>
+      )}
+
+      {tab === "clinical" && perms.readClinical && (
+        <section className="bg-card border border-border rounded-xl shadow-sm p-5 mb-6">
+          <h3 className="text-sm font-semibold text-foreground mb-1">Problem list</h3>
+          <ProblemList problems={patient.problems} canEdit={perms.writeClinical} />
+          {perms.writeClinical && <ProblemForm patientId={patient.id} />}
+        </section>
+      )}
 
       {tab === "clinical" && perms.readClinical && (
         <ClinicalPanel patientId={patient.id} allergies={patient.allergies} notes={patient.notes} canWrite={perms.writeClinical} />

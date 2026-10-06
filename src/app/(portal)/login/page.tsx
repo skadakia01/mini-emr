@@ -7,7 +7,9 @@ const NOTICES: Record<string, string> = {
   "pw-changed": "Password changed. Please sign in again.",
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+export const metadata = { title: "Patient sign in" }
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   // Check for a *valid* session: a stale one (e.g. after a password change) would loop with /dashboard.
   if (await getPatientFromSession()) redirect("/dashboard")
   const { notice } = await searchParams

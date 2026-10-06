@@ -29,6 +29,9 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
       notes: clinical
         ? { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } }
         : false,
+      problems: clinical ? { orderBy: { createdAt: "desc" } } : false,
+      vitals: clinical ? { orderBy: { recordedAt: "desc" }, take: 100 } : false,
+      labResults: clinical ? { orderBy: { collectedAt: "desc" }, take: 200 } : false,
     },
   })
   if (!patient) notFound()
@@ -50,7 +53,13 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
         ← Back to Patients
       </Link>
       <PatientDetailClient
-        patient={JSON.parse(JSON.stringify({ ...patient, notes: patient.notes ?? [] }))}
+        patient={JSON.parse(JSON.stringify({
+          ...patient,
+          notes: patient.notes ?? [],
+          problems: patient.problems ?? [],
+          vitals: patient.vitals ?? [],
+          labResults: patient.labResults ?? [],
+        }))}
         visits={visits}
         perms={{
           editPatient: can(staff.role, "patient:write"),
@@ -59,6 +68,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
           writePrescriptions: can(staff.role, "prescription:write"),
           readClinical: clinical,
           writeClinical: can(staff.role, "clinical:write"),
+          message: can(staff.role, "message:write"),
         }}
       />
     </div>

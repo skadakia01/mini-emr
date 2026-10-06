@@ -45,8 +45,8 @@ export default function PatientTable({ patients, q }: { patients: Patient[]; q: 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <h2 className="text-base font-semibold text-foreground mr-auto">Patients</h2>
-        <form action="/admin" method="get" role="search" className="flex gap-2">
+        <h1 className="text-2xl font-bold text-foreground mr-auto">Patients</h1>
+        <form action="/admin/patients" method="get" role="search" className="flex gap-2">
           <Input
             name="q"
             type="search"
@@ -56,7 +56,7 @@ export default function PatientTable({ patients, q }: { patients: Patient[]; q: 
             className="w-64"
           />
           <Button type="submit" variant="outline">Search</Button>
-          {q && <Link href="/admin"><Button type="button" variant="ghost">Clear</Button></Link>}
+          {q && <Link href="/admin/patients"><Button type="button" variant="ghost">Clear</Button></Link>}
         </form>
         <Button onClick={() => setNewOpen(true)}>+ New Patient</Button>
       </div>

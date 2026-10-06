@@ -22,7 +22,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     setError("")
     try {
       await apiFetch("/api/portal/password-reset/confirm", "POST", { token, password })
-      router.replace("/?notice=reset")
+      router.replace("/login?notice=reset")
     } catch (err) {
       setError((err as Error).message)
       setBusy(false)

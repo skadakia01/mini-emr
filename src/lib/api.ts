@@ -67,3 +67,29 @@ export async function audit(actor: string, action: string, entity: string, entit
     console.error("[audit] failed to write", e)
   }
 }
+
+/** POST handler body for records that belong to a patient (allergies, notes, problems, vitals, labs). */
+export async function createForPatient<S extends z.ZodType>(
+  request: Request,
+  params: Promise<{ id: string }>,
+  permission: Permission,
+  schema: S,
+  entity: string,
+  create: (data: z.infer<S>, patientId: number, staff: CurrentStaff) => Promise<{ id: number }>,
+) {
+  const { staff, denied } = await requireStaff(permission)
+  if (denied) return denied
+  const patientId = parseId((await params).id)
+  if (!patientId) return Response.json({ error: "Patient not found" }, { status: 404 })
+  const { data, error } = await parseBody(request, schema)
+  if (error) return error
+
+  try {
+    const row = await create(data, patientId, staff)
+    await audit(actorOf(staff), "CREATE", entity, row.id)
+    return Response.json({ data: row }, { status: 201 })
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2003") return Response.json({ error: "Patient not found" }, { status: 404 })
+    throw e
+  }
+}

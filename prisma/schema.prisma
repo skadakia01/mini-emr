@@ -40,6 +40,16 @@ enum AllergySeverity {
   SEVERE
 }
 
+enum ProblemStatus {
+  ACTIVE
+  RESOLVED
+}
+
+enum MessageSender {
+  PATIENT
+  STAFF
+}
+
 enum RefillRequestStatus {
   PENDING
   APPROVED
@@ -58,7 +68,8 @@ model Staff {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  notes ClinicalNote[]
+  notes    ClinicalNote[]
+  messages Message[]
 }
 
 model Patient {
@@ -80,6 +91,10 @@ model Patient {
   allergies     Allergy[]
   notes         ClinicalNote[]
   resetTokens   PasswordResetToken[]
+  problems      Problem[]
+  vitals        Vital[]
+  labResults    LabResult[]
+  threads       MessageThread[]
 }
 
 model Appointment {
@@ -93,8 +108,9 @@ model Appointment {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  patient  Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  outcomes AppointmentOutcome[]
+  patient   Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  outcomes  AppointmentOutcome[]
+  reminders AppointmentReminder[]
 
   @@index([patientId])
 }
@@ -194,4 +210,112 @@ model RefillRequest {
 
   @@index([status])
   @@index([prescriptionId])
+}
+
+// Diagnosis / problem list entry. `code` is an optional ICD-10 code.
+model Problem {
+  id          Int           @id @default(autoincrement())
+  patientId   Int
+  code        String?
+  description String
+  status      ProblemStatus @default(ACTIVE)
+  onsetDate   DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+// One set of measurements taken at one time; any field may be absent.
+model Vital {
+  id           Int      @id @default(autoincrement())
+  patientId    Int
+  recordedAt   DateTime @default(now())
+  systolic     Int?
+  diastolic    Int?
+  heartRate    Int?
+  temperatureC Float?
+  weightKg     Float?
+  heightCm     Float?
+  spo2         Int?
+  recordedById Int
+  createdAt    DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, recordedAt])
+}
+
+// Flag (low/high/critical) is derived from value vs. reference range at read time.
+model LabResult {
+  id          Int      @id @default(autoincrement())
+  patientId   Int
+  testName    String
+  value       Float
+  unit        String
+  refLow      Float?
+  refHigh     Float?
+  collectedAt DateTime
+  note        String?
+  enteredById Int
+  createdAt   DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, collectedAt])
+}
+
+model MessageThread {
+  id              Int      @id @default(autoincrement())
+  patientId       Int
+  subject         String
+  lastMessageAt   DateTime @default(now())
+  unreadByStaff   Boolean  @default(false)
+  unreadByPatient Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([patientId, lastMessageAt])
+  @@index([unreadByStaff, lastMessageAt])
+}
+
+model Message {
+  id        Int           @id @default(autoincrement())
+  threadId  Int
+  sender    MessageSender
+  staffId   Int?
+  body      String
+  createdAt DateTime      @default(now())
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  staff  Staff?        @relation(fields: [staffId], references: [id])
+
+  @@index([threadId, createdAt])
+}
+
+// Prevents double-sending a reminder for the same visit.
+model AppointmentReminder {
+  id            Int      @id @default(autoincrement())
+  appointmentId Int
+  occurrenceAt  DateTime
+  sentAt        DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, occurrenceAt])
+}
+
+// Pre-launch interest from the marketing site.
+model WaitlistSignup {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  name         String?
+  organization String?
+  role         String?
+  createdAt    DateTime @default(now())
 }

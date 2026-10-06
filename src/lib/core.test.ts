@@ -5,11 +5,11 @@ import assert from "node:assert/strict"
 import { expandAppointments, expandRefills } from "./schedule-utils"
 import { createStaffToken, parseStaffToken } from "./staff-token"
 import { can } from "./staff-session"
-import { matchingAllergies } from "./clinical"
+import { matchingAllergies, labFlag, bmi } from "./clinical-rules"
 import { patientSearchWhere } from "./search"
 import { hashResetToken, newResetToken } from "./passwords"
 import { isOccurrence } from "./schedule-utils"
-import { appointmentUpdateSchema, prescriptionCreateSchema, patientCreateSchema } from "./validation"
+import { appointmentUpdateSchema, labSchema, patientCreateSchema, prescriptionCreateSchema, problemSchema, vitalSchema } from "./validation"
 import { rateLimit } from "./api"
 
 process.env.ADMIN_SESSION_SECRET ??= "x".repeat(32) // read lazily at sign time
@@ -111,4 +111,29 @@ test("rate limiter blocks after limit and resets after window", () => {
   for (let i = 0; i < 3; i++) assert.equal(rateLimit("k", 3, 1000, t), true)
   assert.equal(rateLimit("k", 3, 1000, t), false)
   assert.equal(rateLimit("k", 3, 1000, t + 1001), true)
+})
+
+test("lab flags: normal, low/high, critical beyond half the range width", () => {
+  assert.equal(labFlag(5, 4, 6), "NORMAL")
+  assert.equal(labFlag(3.5, 4, 6), "LOW")
+  assert.equal(labFlag(2.9, 4, 6), "CRITICAL_LOW")
+  assert.equal(labFlag(6.5, 4, 6), "HIGH")
+  assert.equal(labFlag(7.1, 4, 6), "CRITICAL_HIGH")
+  assert.equal(labFlag(200, null, 199), "HIGH", "one-sided range can't be critical")
+  assert.equal(labFlag(1, null, null), "NORMAL")
+})
+
+test("BMI rounds to one decimal and needs both inputs", () => {
+  assert.equal(bmi(70, 175), 22.9)
+  assert.equal(bmi(70, null), null)
+})
+
+test("vital and lab validation", () => {
+  assert.equal(vitalSchema.safeParse({}).success, false, "empty set rejected")
+  assert.equal(vitalSchema.safeParse({ systolic: 120 }).success, false, "half a BP rejected")
+  assert.equal(vitalSchema.safeParse({ systolic: 120, diastolic: 80, heartRate: 1200 }).success, false, "typo bounds")
+  assert.equal(vitalSchema.safeParse({ heartRate: 72 }).success, true)
+  assert.equal(labSchema.safeParse({ testName: "A1c", value: 6, unit: "%", refLow: 7, refHigh: 4, collectedAt: "2026-01-01" }).success, false)
+  assert.equal(problemSchema.parse({ code: "e11.9", description: "Type 2 diabetes" }).code, "E11.9")
+  assert.equal(problemSchema.safeParse({ code: "not-icd", description: "x" }).success, false)
 })

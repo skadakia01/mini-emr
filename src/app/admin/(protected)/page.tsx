@@ -3,42 +3,23 @@ import { addDays, endOfDay, format, formatDistanceToNow, startOfDay, subDays } f
 import { prisma } from "@/lib/prisma"
 import { can, requireStaffPage } from "@/lib/staff-session"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { PAGE_SIZE, appointmentsInWindow, patientSearchWhere, refillsInWindow } from "@/lib/search"
-import PatientTable from "@/components/admin/PatientTable"
+import { appointmentsInWindow, refillsInWindow } from "@/lib/search"
 import OccurrenceStatusSelect from "@/components/admin/OccurrenceStatusSelect"
 import RefillDecisionButtons from "@/components/admin/RefillDecisionButtons"
-import Pagination, { pageParam } from "@/components/shared/Pagination"
 import { Users, Calendar, Pill, Clock, Activity, ShieldAlert, UserX, Inbox } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Dashboard" }
 
-type SP = Promise<{ q?: string; page?: string }>
-
-export default async function AdminPage({ searchParams }: { searchParams: SP }) {
+export default async function AdminPage() {
   const staff = await requireStaffPage()
-  const { q, page: rawPage } = await searchParams
-  const page = pageParam(rawPage)
 
   const now = new Date()
   const today = { from: startOfDay(now), to: endOfDay(now) }
   const weekEnd = addDays(now, 7)
   const canDecide = can(staff.role, "refill:decide")
   const canAudit = can(staff.role, "audit:read")
-  const where = patientSearchWhere(q)
-
-  const [patients, total, patientCount, todayAppts, weekAppts, weekRx, outcomes30d, refillRequests, activity] = await Promise.all([
-    prisma.patient.findMany({
-      where,
-      select: {
-        id: true, firstName: true, lastName: true, email: true, dateOfBirth: true, phone: true, createdAt: true,
-        _count: { select: { appointments: true, prescriptions: true } },
-      },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    prisma.patient.count({ where }),
+  const [patientCount, todayAppts, weekAppts, weekRx, outcomes30d, refillRequests, activity] = await Promise.all([
     prisma.patient.count(),
     prisma.appointment.findMany({
       where: appointmentsInWindow(today.from, today.to),
@@ -234,10 +215,6 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
         )}
       </div>
 
-      <section>
-        <PatientTable patients={JSON.parse(JSON.stringify(patients))} q={q ?? ""} />
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} basePath="/admin" params={{ q }} />
-      </section>
     </div>
   )
 }

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.0 — 2026-10-06
+
+### Added
+- **Marketing landing page** at `/` (features, roles, security, platforms, FAQ) with a pre-launch **waitlist** (admin view + CSV export). Patient sign-in moved to `/login`.
+- **Installable app (PWA)**: web app manifest, app icons (any + maskable + Apple), service worker with an offline screen, install button (native prompt on Chrome/Edge/Android, Add-to-Home-Screen hint on iOS). The worker never caches health data.
+- **Clinical chart**: problem list with ICD-10 codes, vitals with accessible trend charts (small multiples, normal-range bands, hover/keyboard tooltips, table view), lab results with automatic low/high/critical flags, and a patient **Overview** summary.
+- **Secure messaging** between patients and the care team: staff inbox with unread filter, patient Messages tab, unread badges, email notification that never includes message content.
+- **Staff console redesign**: sidebar app shell with badges, mobile drawer, ⌘K command palette (patient search + navigation), dedicated Patients page, **Schedule** (day/week agenda, provider filter, inline status).
+- **Patient portal**: Health record page (printable / save as PDF), Messages, dashboard tiles, native-style **bottom tab bar** on phones.
+- **Appointment reminder emails** via Vercel Cron (idempotent, practice-timezone aware).
+- Product name/tagline centralized in `src/config/brand.ts`.
+
+### Security
+- Message threads are scoped to their patient; another patient's thread is a 404.
+- Waitlist CSV export neutralizes spreadsheet formula injection.
+- Cron endpoint requires `CRON_SECRET` (timing-safe compare).
+- Service worker served `no-store` with its own strict CSP; `manifest-src`/`worker-src` added to the site CSP.
+
+### Upgrade notes
+- Patient login is now `/login` (old bookmarks to `/` land on the marketing page, which links to it).
+- New env: `CRON_SECRET`, `PRACTICE_TIMEZONE`.
+
 ## 1.2.0 — 2026-10-06
 
 ### Added

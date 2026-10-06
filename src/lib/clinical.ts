@@ -1,16 +1,5 @@
 import { prisma } from "@/lib/prisma"
-
-type AllergyLike = { substance: string; severity: string }
-
-// ponytail: name match only (case-insensitive, either direction). A real formulary maps brand →
-// ingredient → drug class (e.g. RxNorm) so "Penicillin" also catches amoxicillin.
-export function matchingAllergies<T extends AllergyLike>(allergies: T[], medicationName: string) {
-  const med = medicationName.trim().toLowerCase()
-  return allergies.filter((a) => {
-    const sub = a.substance.trim().toLowerCase()
-    return sub.length > 0 && (med.includes(sub) || sub.includes(med))
-  })
-}
+import { matchingAllergies } from "@/lib/clinical-rules"
 
 /** 409 response describing the conflict, or null when it's safe (or explicitly overridden). */
 export async function allergyConflict(patientId: number, medicationName: string, override?: boolean) {

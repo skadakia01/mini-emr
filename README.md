@@ -2,9 +2,11 @@
 
 A full-stack Electronic Medical Records system with a **patient portal** and a **role-based staff console**. Started as a take-home exercise for Zealthy; see [CHANGELOG.md](CHANGELOG.md) for what's been added since.
 
-**Patient portal** (`/`): dashboard, 3-month appointment and refill schedules, calendar export, self-service visit cancellation, refill requests, profile and password management.
+**Landing page** (`/`): product overview, coming-soon waitlist, links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
 
-**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; patients, scheduling with per-visit status, prescribing with allergy checks, clinical notes, refill review, staff management, and an audit log.
+**Patient portal** (`/login`): dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs; printable), secure messaging, profile and password management.
+
+**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule, prescribing with allergy checks, refill review, secure inbox, staff management, audit log, waitlist.
 
 ---
 
@@ -146,19 +148,27 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 
 | URL | Description |
 |---|---|
-| `/` | Patient portal login |
+| `/` | Landing page + waitlist |
+| `/login` | Patient portal login |
 | `/dashboard` | Patient dashboard |
 | `/appointments` | 3-month appointment schedule + "Add to calendar" (.ics) |
 | `/prescriptions` | 3-month refill schedule + request refill |
+| `/health` | Conditions, allergies, meds, vitals charts, labs; print / save as PDF |
+| `/messages` | Secure messages with the care team |
 | `/profile` | Contact details, allergies on file, change password |
 | `/forgot-password` | Request a reset link (`/reset-password?token=…` completes it) |
 | `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
 | `/admin/patients/:id` | Appointments, visit log, prescriptions, allergies and clinical notes |
+| `/admin/patients` | Patient search + pagination |
+| `/admin/schedule` | Day / week agenda with provider filter |
+| `/admin/inbox` | Patient conversations (unread first) |
+| `/admin/waitlist` | Landing-page sign-ups + CSV export (Admin only) |
 | `/admin/staff` | Staff accounts and roles (Admin only) |
 | `/admin/audit` | Filterable audit log (Admin only) |
 | `/admin/account` | Change your own password |
 | `/admin/login` | Staff login |
 | `/api/health` | Health check for uptime monitors (checks DB) |
+| `/api/cron/reminders` | Daily reminder job (Vercel Cron, needs `CRON_SECRET`) |
 
 ---
 
@@ -170,6 +180,8 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | Schedule appointments, record visit status | ✅ | ✅ | ✅ |
 | Prescribe, see and write clinical notes and allergies | ✅ | ✅ | — |
 | Approve / deny refill requests | ✅ | ✅ | — |
+| Problems, vitals, labs (read and write) | ✅ | ✅ | — |
+| Secure messaging inbox | ✅ | ✅ | ✅ |
 | Delete patients, manage staff, read audit log | ✅ | — | — |
 
 Defined once in `PERMISSIONS` (`src/lib/staff-session.ts`) and enforced in every route handler; the UI hides what a role can't do. Allergies are visible to every role because they're a safety signal.
@@ -226,7 +238,9 @@ In your Vercel project → Settings → Environment Variables, add:
 | `NEXTAUTH_URL` | `https://your-app.vercel.app` (your actual Vercel URL) |
 | `ADMIN_SESSION_SECRET` | `openssl rand -hex 32` (32+ chars required) |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | First admin account, created on deploy |
-| `RESEND_API_KEY` / `EMAIL_FROM` | Required for password-reset emails ([resend.com](https://resend.com)) |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Required for password-reset, message-notification and reminder emails ([resend.com](https://resend.com)) |
+| `CRON_SECRET` | Any long random string; Vercel Cron sends it to `/api/cron/reminders` |
+| `PRACTICE_TIMEZONE` | e.g. `America/New_York`, used in reminder emails |
 
 ### Step 5 — Deploy
 
@@ -279,6 +293,10 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 6. **My account**: change your password (keeps this session, ends the others)
 
 ---
+
+## Installing the app
+
+The app is a Progressive Web App: in Chrome/Edge (desktop or Android) use **Install app** on the landing page or the browser's install icon; on iPhone/iPad use **Share → Add to Home Screen**. The service worker caches only build assets and the offline screen, never patient data. Publishing to the App Store / Play Store means wrapping it with a tool like Capacitor; the codebase doesn't need to change.
 
 ## Development Notes
 

@@ -3,12 +3,20 @@ import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { actorOf, audit, parseBody, patientSelect, requireStaff } from "@/lib/api"
 import { patientCreateSchema } from "@/lib/validation"
+import { PAGE_SIZE, patientSearchWhere } from "@/lib/search"
 
-export async function GET() {
+// ?q= searches name/email/phone (used by the ⌘K palette); results are capped.
+export async function GET(request: NextRequest) {
   const { denied } = await requireStaff("patient:read")
   if (denied) return denied
 
-  const patients = await prisma.patient.findMany({ select: patientSelect, orderBy: { createdAt: "desc" } })
+  const q = request.nextUrl.searchParams.get("q") ?? undefined
+  const patients = await prisma.patient.findMany({
+    where: patientSearchWhere(q),
+    select: patientSelect,
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    take: q ? 8 : PAGE_SIZE,
+  })
   return Response.json({ data: patients })
 }
 

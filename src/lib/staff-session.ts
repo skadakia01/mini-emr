@@ -21,8 +21,11 @@ export const PERMISSIONS = {
   "clinical:read": CLINICAL,
   "clinical:write": CLINICAL,
   "refill:decide": CLINICAL,
+  "message:read": ALL,
+  "message:write": ALL,
   "staff:manage": ["ADMIN"],
   "audit:read": ["ADMIN"],
+  "waitlist:read": ["ADMIN"],
 } as const satisfies Record<string, readonly StaffRole[]>
 
 export type Permission = keyof typeof PERMISSIONS

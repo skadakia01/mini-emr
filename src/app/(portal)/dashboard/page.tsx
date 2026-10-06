@@ -2,13 +2,15 @@ import { addDays, format } from "date-fns"
 import Link from "next/link"
 import { requirePatient } from "@/lib/auth-guard"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle } from "lucide-react"
+import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle, FileHeart, MessagesSquare } from "lucide-react"
+import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
   const patient = await requirePatient()
+  const unread = await prisma.messageThread.count({ where: { patientId: patient.id, unreadByPatient: true } })
 
   const now = new Date()
   const weekEnd = addDays(now, 7)
@@ -180,32 +182,19 @@ export default async function DashboardPage() {
         </div>
 
         {/* Quick links */}
-        <div className="space-y-3">
-          <Link href="/appointments">
-            <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-blue-200 dark:hover:border-blue-500/30 hover:shadow-md transition-all group cursor-pointer">
-              <div className="w-10 h-10 bg-blue-50 dark:bg-blue-500/15 rounded-xl flex items-center justify-center group-hover:bg-blue-100 dark:group-hover:bg-blue-500/20 transition-colors">
-                <Calendar className="w-5 h-5 text-blue-600" />
-              </div>
-              <div className="flex-1">
-                <p className="font-semibold text-foreground text-sm">All Appointments</p>
-                <p className="text-xs text-muted-foreground mt-0.5">3-month schedule</p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-muted-foreground/60 group-hover:text-blue-500 transition-colors" />
-            </div>
-          </Link>
-
-          <Link href="/prescriptions">
-            <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-amber-200 dark:hover:border-amber-500/30 hover:shadow-md transition-all group cursor-pointer">
-              <div className="w-10 h-10 bg-amber-50 dark:bg-amber-500/15 rounded-xl flex items-center justify-center group-hover:bg-amber-100 dark:group-hover:bg-amber-500/20 transition-colors">
-                <Pill className="w-5 h-5 text-amber-600" />
-              </div>
-              <div className="flex-1">
-                <p className="font-semibold text-foreground text-sm">Prescriptions</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Upcoming refills</p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-muted-foreground/60 group-hover:text-amber-500 transition-colors" />
-            </div>
-          </Link>
+        <div className="grid grid-cols-2 gap-3 content-start">
+          {[
+            { href: "/appointments", label: "Appointments", sub: "3-month schedule", icon: Calendar, tint: "bg-blue-50 dark:bg-blue-500/15 text-blue-600" },
+            { href: "/prescriptions", label: "Medications", sub: "Refills & requests", icon: Pill, tint: "bg-amber-50 dark:bg-amber-500/15 text-amber-600" },
+            { href: "/health", label: "Health record", sub: "Vitals, labs, conditions", icon: FileHeart, tint: "bg-green-50 dark:bg-green-500/15 text-green-600" },
+            { href: "/messages", label: "Messages", sub: unread ? `${unread} unread` : "Ask your care team", icon: MessagesSquare, tint: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600" },
+          ].map(({ href, label, sub, icon: Icon, tint }) => (
+            <Link key={href} href={href} className="bg-card border border-border rounded-xl p-4 shadow-sm hover:shadow-md hover:border-primary/30 transition-all group">
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tint}`}><Icon className="w-4 h-4" /></div>
+              <p className="mt-3 font-semibold text-foreground text-sm flex items-center gap-1">{label} <ArrowRight className="w-3.5 h-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" /></p>
+              <p className={`text-xs mt-0.5 ${href === "/messages" && unread ? "font-semibold text-primary" : "text-muted-foreground"}`}>{sub}</p>
+            </Link>
+          ))}
         </div>
       </div>
     </div>

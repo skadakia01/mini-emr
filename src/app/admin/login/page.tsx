@@ -165,7 +165,7 @@ export default function AdminLoginPage() {
           <div className="mt-8 pt-6 border-t border-border text-center">
             <p className="text-xs text-muted-foreground">
               For patient access,{" "}
-              <Link href="/" className="text-indigo-600 hover:text-indigo-700 font-semibold transition-colors">
+              <Link href="/login" className="text-indigo-600 hover:text-indigo-700 font-semibold transition-colors">
                 go to the patient portal
               </Link>
             </p>
