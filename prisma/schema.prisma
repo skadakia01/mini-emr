@@ -40,6 +40,48 @@ enum AllergySeverity {
   SEVERE
 }
 
+enum VisitType {
+  IN_PERSON
+  TELEHEALTH
+}
+
+enum DocumentCategory {
+  LAB_REPORT
+  IMAGING
+  REFERRAL
+  INSURANCE_CARD
+  CONSENT
+  ID
+  OTHER
+}
+
+enum InsuranceRelationship {
+  SELF
+  SPOUSE
+  CHILD
+  OTHER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  CARD
+  CASH
+  CHECK
+  INSURANCE
+  OTHER
+}
+
+enum ScreeningType {
+  PHQ9
+  GAD7
+}
+
 enum ProblemStatus {
   ACTIVE
   RESOLVED
@@ -68,8 +110,11 @@ model Staff {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  notes    ClinicalNote[]
-  messages Message[]
+  notes             ClinicalNote[]
+  messages          Message[]
+  primaryLocationId Int?
+  primaryLocation   Location?          @relation(fields: [primaryLocationId], references: [id])
+  pushSubscriptions PushSubscription[]
 }
 
 model Patient {
@@ -86,15 +131,21 @@ model Patient {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  appointments  Appointment[]
-  prescriptions Prescription[]
-  allergies     Allergy[]
-  notes         ClinicalNote[]
-  resetTokens   PasswordResetToken[]
-  problems      Problem[]
-  vitals        Vital[]
-  labResults    LabResult[]
-  threads       MessageThread[]
+  appointments      Appointment[]
+  prescriptions     Prescription[]
+  allergies         Allergy[]
+  notes             ClinicalNote[]
+  resetTokens       PasswordResetToken[]
+  problems          Problem[]
+  vitals            Vital[]
+  labResults        LabResult[]
+  threads           MessageThread[]
+  documents         Document[]
+  insurancePolicies InsurancePolicy[]
+  invoices          Invoice[]
+  screenings        Screening[]
+  immunizations     Immunization[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Appointment {
@@ -105,6 +156,9 @@ model Appointment {
   repeatSchedule  RepeatSchedule @default(NONE)
   endDate         DateTime?
   durationMinutes Int            @default(30)
+  visitType       VisitType      @default(IN_PERSON)
+  locationId      Int?
+  location        Location?      @relation(fields: [locationId], references: [id])
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -318,4 +372,160 @@ model WaitlistSignup {
   organization String?
   role         String?
   createdAt    DateTime @default(now())
+}
+
+model Location {
+  id        Int      @id @default(autoincrement())
+  name      String
+  address   String
+  phone     String?
+  timezone  String   @default("America/New_York") // IANA zone, used for reminders and display
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  appointments Appointment[]
+  staff        Staff[]
+}
+
+// Bytes live in Postgres for now. ponytail: move `data` to object storage (S3/Blob) once total size
+// grows past a few GB; the access-checked download route stays the same.
+model Document {
+  id                Int              @id @default(autoincrement())
+  patientId         Int
+  filename          String
+  mimeType          String
+  size              Int
+  category          DocumentCategory @default(OTHER)
+  data              Bytes
+  uploadedByStaffId Int?
+  uploadedByPatient Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, createdAt])
+}
+
+model InsurancePolicy {
+  id             Int                   @id @default(autoincrement())
+  patientId      Int
+  payerName      String
+  planName       String?
+  memberId       String
+  groupNumber    String?
+  subscriberName String?
+  relationship   InsuranceRelationship @default(SELF)
+  isPrimary      Boolean               @default(true)
+  effectiveDate  DateTime?
+  active         Boolean               @default(true)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+// Money is integer cents everywhere.
+model Invoice {
+  id          Int           @id @default(autoincrement())
+  number      String        @unique
+  patientId   Int
+  status      InvoiceStatus @default(DRAFT)
+  issuedAt    DateTime?
+  dueAt       DateTime?
+  notes       String?
+  createdById Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  patient  Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@index([patientId])
+  @@index([status])
+}
+
+model InvoiceLine {
+  id             Int     @id @default(autoincrement())
+  invoiceId      Int
+  code           String? // CPT/HCPCS
+  description    String
+  quantity       Int     @default(1)
+  unitPriceCents Int
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id           Int           @id @default(autoincrement())
+  invoiceId    Int
+  amountCents  Int
+  method       PaymentMethod
+  reference    String?
+  receivedAt   DateTime      @default(now())
+  recordedById Int
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([receivedAt])
+}
+
+// WebRTC signaling mailbox for 1:1 video visits. Rows are short-lived; old ones are pruned on write.
+model TelehealthSignal {
+  id        Int           @id @default(autoincrement())
+  room      String
+  sender    MessageSender
+  type      String // hello | offer | answer | ice | bye
+  payload   Json?
+  createdAt DateTime      @default(now())
+
+  @@index([room, id])
+}
+
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  patientId Int?
+  staffId   Int?
+  createdAt DateTime @default(now())
+
+  patient Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  staff   Staff?   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([staffId])
+}
+
+model Screening {
+  id          Int           @id @default(autoincrement())
+  patientId   Int
+  type        ScreeningType
+  answers     Int[]
+  score       Int
+  completedAt DateTime      @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, completedAt])
+}
+
+model Immunization {
+  id             Int      @id @default(autoincrement())
+  patientId      Int
+  vaccine        String
+  cvxCode        String? // CDC vaccine code
+  administeredAt DateTime
+  doseNumber     Int?
+  lotNumber      String?
+  site           String?
+  recordedById   Int
+  createdAt      DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
 }

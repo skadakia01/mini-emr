@@ -40,6 +40,13 @@ async function main() {
   await prisma.patient.deleteMany() // cascades appointments, prescriptions, allergies, tokens, requests
   await prisma.staff.deleteMany()
   await prisma.waitlistSignup.deleteMany()
+  await prisma.telehealthSignal.deleteMany()
+  await prisma.location.deleteMany()
+
+  const [downtown, northside] = await Promise.all([
+    prisma.location.create({ data: { name: "Downtown Clinic", address: "120 Market St, San Francisco, CA 94105", phone: "(415) 555-0100", timezone: "America/Los_Angeles" } }),
+    prisma.location.create({ data: { name: "Northside Family Practice", address: "88 Lakeview Ave, Chicago, IL 60614", phone: "(312) 555-0144", timezone: "America/Chicago" } }),
+  ])
 
   const staffPassword = await bcrypt.hash("Staff123!", 12)
   const [, clinician] = await Promise.all([
@@ -139,6 +146,67 @@ async function main() {
       { threadId: thread.id, sender: "PATIENT", body: "Thanks! Should I keep taking the evening dose too, or just the morning one?" },
     ],
   })
+
+  // ── v3 demo data ──────────────────────────────────────────────────────────
+  await prisma.appointment.updateMany({ data: { locationId: downtown.id } })
+  const lisa = await prisma.patient.findFirstOrThrow({ where: { NOT: { id: first.id } } })
+  await prisma.appointment.updateMany({ where: { patientId: lisa.id }, data: { locationId: northside.id } })
+  // A video visit starting 10 minutes from now, so "Join" is live right after seeding.
+  await prisma.appointment.create({
+    data: { patientId: first.id, providerName: "Dr. Casey Clinician", dateTime: new Date(Date.now() + 10 * 60_000), durationMinutes: 20, visitType: "TELEHEALTH" },
+  })
+  // Completed visits over the last 12 weeks (drives Reports and no-show rate).
+  const weekly = await prisma.appointment.create({
+    data: { patientId: lisa.id, providerName: "Dr Lin James", dateTime: new Date(Date.now() - 84 * day), repeatSchedule: "WEEKLY", durationMinutes: 30, locationId: northside.id, endDate: new Date(Date.now() - day) },
+  })
+  await prisma.appointmentOutcome.createMany({
+    data: Array.from({ length: 12 }, (_, i) => ({
+      appointmentId: weekly.id,
+      occurrenceAt: new Date(+weekly.dateTime + i * 7 * day),
+      status: i === 4 || i === 9 ? ("NO_SHOW" as const) : ("COMPLETED" as const),
+    })),
+  })
+  await prisma.insurancePolicy.createMany({
+    data: [
+      { patientId: first.id, payerName: "Blue Shield of California", planName: "PPO Gold", memberId: "XEH123456789", groupNumber: "G-55120", isPrimary: true },
+      { patientId: lisa.id, payerName: "Aetna", planName: "Choice POS II", memberId: "W987654321", groupNumber: "0884421" },
+    ],
+  })
+  const invoices: [number, number, string, number, boolean][] = [
+    // patient, monthsAgo, code, cents, paid?
+    [first.id, 5, "99214", 16000, true], [first.id, 3, "99213", 11000, true], [first.id, 2, "83036", 3500, false],
+    [lisa.id, 4, "99396", 19000, true], [lisa.id, 1, "99213", 11000, true], [lisa.id, 0, "93000", 4500, false],
+  ]
+  for (const [i, [patientId, monthsAgo, code, cents, paid]] of invoices.entries()) {
+    const issued = new Date(Date.now() - monthsAgo * 30 * day)
+    const desc = { "99214": "Established patient visit, moderate complexity", "99213": "Established patient visit, low complexity", "83036": "Hemoglobin A1c", "99396": "Preventive visit, established, 40–64", "93000": "Electrocardiogram with interpretation" }[code]!
+    await prisma.invoice.create({
+      data: {
+        number: `INV-${issued.getFullYear()}-${String(i + 1).padStart(5, "0")}`,
+        patientId, status: paid ? "PAID" : "OPEN", issuedAt: issued, dueAt: new Date(+issued + 30 * day), createdById: clinician.id,
+        lines: { create: [{ code, description: desc, quantity: 1, unitPriceCents: cents }] },
+        payments: paid ? { create: [{ amountCents: cents, method: i % 2 ? "INSURANCE" : "CARD", receivedAt: new Date(+issued + 12 * day), recordedById: clinician.id }] } : undefined,
+      },
+    })
+  }
+  await prisma.immunization.createMany({
+    data: [
+      { patientId: first.id, vaccine: "Influenza, seasonal (injectable)", cvxCode: "141", administeredAt: new Date(Date.now() - 20 * day), lotNumber: "FL2026A", site: "Left deltoid", recordedById: clinician.id },
+      { patientId: first.id, vaccine: "Tdap", cvxCode: "115", administeredAt: new Date("2023-04-12"), recordedById: clinician.id },
+    ],
+  })
+  await prisma.screening.createMany({
+    data: [
+      { patientId: first.id, type: "PHQ9", answers: [1, 1, 2, 1, 0, 1, 0, 0, 0], score: 6, completedAt: new Date(Date.now() - 60 * day) },
+      { patientId: first.id, type: "GAD7", answers: [1, 1, 1, 0, 0, 1, 0], score: 4, completedAt: new Date(Date.now() - 60 * day) },
+    ],
+  })
+  // Minimal valid one-page PDF as a sample referral letter.
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 612 792]/Parent 2 0 R/Resources<<>>>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
+  await prisma.document.create({
+    data: { patientId: first.id, filename: "Cardiology referral.pdf", mimeType: "application/pdf", size: pdf.length, category: "REFERRAL", data: pdf, uploadedByStaffId: clinician.id },
+  })
+  await prisma.staff.updateMany({ data: { primaryLocationId: downtown.id } })
 
   console.log(`Seeded ${data.users.length} patients and 3 staff (password Staff123!).`)
 }

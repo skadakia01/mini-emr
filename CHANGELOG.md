@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.0.0 — 2026-10-06
+
+### Added
+- **Telehealth video visits**: appointments can be in person or video. Built-in 1:1 WebRTC calls, with media peer-to-peer and encrypted (no video vendor), plus signaling through our own access-checked API. Join opens 15 min before; auto-reconnects if either side reloads; optional TURN relay.
+- **Push notifications** (Web Push / VAPID) for new messages, test results, refill decisions, reminders, and urgent screening alerts to clinicians. Payloads never contain health information. Works on desktop, Android, and iOS 16.4+ when installed.
+- **Documents**: staff and patient uploads (PDF/PNG/JPEG/WebP, 4 MB), type verified from file bytes, served through access checks with a sandboxed CSP; every view audited.
+- **Billing & insurance**: insurance policies (patient- or staff-entered), invoices with CPT fee schedule, draft → open → paid/void, payments (card/cash/check/insurance) with overpayment protection, A/R aging, printable statements, patient Billing page.
+- **Multiple locations**: clinics with their own time zones; location on in-person visits; schedule filters by location or video; reminders show the location and its local time; maps link for patients.
+- **Mental health screenings**: PHQ-9 and GAD-7 in the portal with standard scoring. A positive PHQ-9 item 9 shows crisis resources (988/911) immediately and escalates to clinicians (inbox + push).
+- **Immunizations** with CDC CVX codes (staff entry, patient view).
+- **FHIR R4 export** of the full record (Patient, Condition, AllergyIntolerance, MedicationRequest, Observation with LOINC vitals/labs, Immunization) for patients and clinicians.
+- **Reports** for admins: KPIs, completed visits per week, payments per month, most common conditions.
+
+### Security
+- Upgraded Next.js 16.2.9 → 16.4.0 and next-auth → 4.24.15 (critical advisories); remaining audit findings are build-time tooling only.
+- `Permissions-Policy` now allows camera/microphone for our own origin only (needed for telehealth).
+- Document downloads: `sandbox` CSP, `nosniff`, `no-store`; uploads rejected unless the bytes match an allowed type.
+- Serializable transaction for payments, so concurrent payments can't overpay an invoice.
+
+### Upgrade notes
+- New env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `npx web-push generate-vapid-keys`); optional `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
+- Add at least one location under **Locations** after deploying.
+
 ## 2.0.0 — 2026-10-06
 
 ### Added

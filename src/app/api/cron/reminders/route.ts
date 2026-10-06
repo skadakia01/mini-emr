@@ -2,6 +2,7 @@ import { addHours } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { safeEqual } from "@/lib/staff-token"
 import { sendEmail } from "@/lib/email"
+import { sendPush } from "@/lib/push"
 import { expandAppointments } from "@/lib/schedule-utils"
 import { appointmentsInWindow } from "@/lib/search"
 
@@ -19,14 +20,12 @@ export async function GET(request: Request) {
   const to = addHours(now, 36)
   const appts = await prisma.appointment.findMany({
     where: appointmentsInWindow(from, to),
-    include: { outcomes: true, reminders: true, patient: { select: { email: true, firstName: true } } },
+    include: { outcomes: true, reminders: true, location: true, patient: { select: { email: true, firstName: true } } },
   })
 
-  const when = new Intl.DateTimeFormat("en-US", {
-    timeZone: process.env.PRACTICE_TIMEZONE ?? "UTC",
-    dateStyle: "full",
-    timeStyle: "short",
-  })
+  // Each visit is shown in its location's time zone, falling back to the practice zone.
+  const when = (d: Date, tz?: string | null) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: tz ?? process.env.PRACTICE_TIMEZONE ?? "UTC", dateStyle: "full", timeStyle: "short" }).format(d)
   let sent = 0
   for (const { appointment: a, occurrenceDate: d, status } of expandAppointments(appts, from, to)) {
     if (status !== "SCHEDULED" || a.reminders.some((r) => +r.occurrenceAt === +d)) continue
@@ -38,8 +37,9 @@ export async function GET(request: Request) {
     await sendEmail(
       a.patient.email,
       "Appointment reminder",
-      `Hi ${a.patient.firstName},\n\nThis is a reminder of your appointment on ${when.format(d)}.\n\nNeed to cancel? Sign in to the patient portal at least 24 hours ahead.`,
+      `Hi ${a.patient.firstName},\n\nThis is a reminder of your ${a.visitType === "TELEHEALTH" ? "video visit" : "appointment"} on ${when(d, a.location?.timezone)}${a.visitType === "TELEHEALTH" ? ". Join from the Appointments page in the portal up to 15 minutes early" : a.location ? ` at ${a.location.name}, ${a.location.address}` : ""}.\n\nNeed to cancel? Sign in to the patient portal at least 24 hours ahead.`,
     )
+    await sendPush({ patientId: a.patientId }, { title: "Appointment tomorrow", body: "You have an upcoming visit. Tap for details.", url: "/appointments" })
     sent++
   }
   return Response.json({ sent })

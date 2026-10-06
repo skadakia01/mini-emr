@@ -11,6 +11,12 @@ import { hashResetToken, newResetToken } from "./passwords"
 import { isOccurrence } from "./schedule-utils"
 import { appointmentUpdateSchema, labSchema, patientCreateSchema, prescriptionCreateSchema, problemSchema, vitalSchema } from "./validation"
 import { rateLimit } from "./api"
+import { agingBucket, invoiceNumber, invoiceTotals } from "./billing"
+import { scoreScreening } from "./screenings"
+import { safeFilename, sniffMime } from "./documents"
+import { canJoinNow, parseRoom, roomId } from "./telehealth"
+import { buildFhirBundle } from "./fhir"
+import { pushSubscriptionSchema, invoiceCreateSchema } from "./validation"
 
 process.env.ADMIN_SESSION_SECRET ??= "x".repeat(32) // read lazily at sign time
 process.env.DATABASE_URL ??= "postgresql://unused/unused" // Prisma client is constructed but never queried
@@ -136,4 +142,77 @@ test("vital and lab validation", () => {
   assert.equal(labSchema.safeParse({ testName: "A1c", value: 6, unit: "%", refLow: 7, refHigh: 4, collectedAt: "2026-01-01" }).success, false)
   assert.equal(problemSchema.parse({ code: "e11.9", description: "Type 2 diabetes" }).code, "E11.9")
   assert.equal(problemSchema.safeParse({ code: "not-icd", description: "x" }).success, false)
+})
+
+test("billing: totals, balance, aging, invoice numbers", () => {
+  const t = invoiceTotals([{ quantity: 2, unitPriceCents: 11000 }, { quantity: 1, unitPriceCents: 1500 }], [{ amountCents: 5000 }])
+  assert.deepEqual(t, { totalCents: 23500, paidCents: 5000, balanceCents: 18500 })
+  const now = new Date("2026-06-30T12:00:00Z")
+  assert.equal(agingBucket(null, now), "Current")
+  assert.equal(agingBucket(new Date("2026-07-15"), now), "Current")
+  assert.equal(agingBucket(new Date("2026-06-15"), now), "1–30")
+  assert.equal(agingBucket(new Date("2026-04-20"), now), "61–90")
+  assert.equal(agingBucket(new Date("2026-01-01"), now), "90+")
+  assert.equal(invoiceNumber(2026, 42), "INV-2026-00042")
+  assert.equal(invoiceCreateSchema.safeParse({ patientId: 1, lines: [] }).success, false, "empty invoice rejected")
+  assert.equal(invoiceCreateSchema.safeParse({ patientId: 1, lines: [{ description: "x", quantity: 1, unitPriceCents: -5 }] }).success, false, "negative price rejected")
+})
+
+test("screenings: published scoring bands and the PHQ-9 item 9 safety flag", () => {
+  assert.deepEqual(scoreScreening("PHQ9", [0, 0, 0, 0, 0, 0, 0, 0, 0]), { score: 0, severity: "Minimal", safetyFlag: false })
+  assert.equal(scoreScreening("PHQ9", [2, 2, 2, 2, 2, 0, 0, 0, 0]).severity, "Moderate")
+  assert.equal(scoreScreening("PHQ9", [3, 3, 3, 3, 3, 3, 2, 0, 0]).severity, "Severe")
+  // Low total but item 9 positive must still flag.
+  assert.deepEqual(scoreScreening("PHQ9", [0, 0, 0, 0, 0, 0, 0, 0, 1]), { score: 1, severity: "Minimal", safetyFlag: true })
+  assert.equal(scoreScreening("GAD7", [3, 3, 3, 3, 3, 0, 0]).severity, "Severe")
+  assert.equal(scoreScreening("GAD7", [1, 1, 1, 1, 1, 0, 0]).safetyFlag, false)
+  assert.throws(() => scoreScreening("GAD7", [1, 1, 1]), /Invalid/)
+  assert.throws(() => scoreScreening("PHQ9", [4, 0, 0, 0, 0, 0, 0, 0, 0]), /Invalid/)
+})
+
+test("uploads: type comes from the bytes, filenames are sanitized", () => {
+  assert.equal(sniffMime(new TextEncoder().encode("%PDF-1.7 ...")), "application/pdf")
+  assert.equal(sniffMime(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])), "image/png")
+  assert.equal(sniffMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg")
+  assert.equal(sniffMime(new TextEncoder().encode("<html><script>alert(1)</script>")), null, "HTML renamed to .pdf is rejected")
+  assert.equal(safeFilename("../../etc/passwd"), "passwd")
+  assert.equal(safeFilename('C:\\Users\\x\\card "front".png'), "card front.png")
+  assert.equal(safeFilename("   "), "document")
+})
+
+test("telehealth: room ids round-trip and the join window is enforced", () => {
+  const at = new Date("2026-03-01T15:00:00Z")
+  assert.deepEqual(parseRoom(roomId(7, at)), { appointmentId: 7, occurrenceAt: at })
+  assert.equal(parseRoom("7-abc"), null)
+  assert.equal(parseRoom("../x"), null)
+  assert.equal(canJoinNow(at, 30, new Date("2026-03-01T14:44:00Z")), false, "16 min early")
+  assert.equal(canJoinNow(at, 30, new Date("2026-03-01T14:46:00Z")), true, "14 min early")
+  assert.equal(canJoinNow(at, 30, new Date("2026-03-01T15:59:00Z")), true, "within 30 min after end")
+  assert.equal(canJoinNow(at, 30, new Date("2026-03-01T16:01:00Z")), false, "window closed")
+})
+
+test("FHIR export: resources, LOINC vitals, BP as a panel", () => {
+  const d = new Date("2026-01-01T10:00:00Z")
+  const bundle = buildFhirBundle({
+    patient: { id: 1, firstName: "Ann", lastName: "Lee", email: "a@b.c", phone: null, address: null, dateOfBirth: new Date("1980-05-02") },
+    problems: [{ id: 1, code: "I10", description: "Hypertension", status: "ACTIVE", onsetDate: null, resolvedAt: null }],
+    allergies: [{ id: 1, substance: "Penicillin", reaction: "Hives", severity: "SEVERE" }],
+    prescriptions: [],
+    vitals: [{ id: 1, recordedAt: d, systolic: 120, diastolic: 80, heartRate: 70, temperatureC: null, weightKg: null, heightCm: null, spo2: null }],
+    labs: [{ id: 1, testName: "HbA1c", value: 6.1, unit: "%", refLow: 4, refHigh: 5.6, collectedAt: d }],
+    immunizations: [{ id: 1, vaccine: "Tdap", cvxCode: "115", administeredAt: d, lotNumber: null, doseNumber: null }],
+  })
+  const types = bundle.entry.map((e) => (e.resource as { resourceType: string }).resourceType)
+  assert.deepEqual([...new Set(types)].sort(), ["AllergyIntolerance", "Condition", "Immunization", "Observation", "Patient"])
+  const bp = bundle.entry.find((e) => (e.resource as { id: string }).id === "vital-1-bp")!.resource as { component: { code: { coding: { code: string }[] } }[] }
+  assert.deepEqual(bp.component.map((c) => c.code.coding[0].code), ["8480-6", "8462-4"])
+  assert.ok(bundle.entry.some((e) => (e.resource as { id: string }).id === "vital-1-8867-4"), "heart rate uses LOINC 8867-4")
+  const patient = bundle.entry[0].resource as { birthDate: string }
+  assert.equal(patient.birthDate, "1980-05-02")
+})
+
+test("push subscriptions must be HTTPS endpoints", () => {
+  const keys = { p256dh: "x", auth: "y" }
+  assert.equal(pushSubscriptionSchema.safeParse({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys }).success, true)
+  assert.equal(pushSubscriptionSchema.safeParse({ endpoint: "http://evil.local/x", keys }).success, false)
 })

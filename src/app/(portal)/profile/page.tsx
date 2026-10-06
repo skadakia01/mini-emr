@@ -3,6 +3,7 @@ import { requirePatient } from "@/lib/auth-guard"
 import ProfileForm from "@/components/portal/ProfileForm"
 import PatientPasswordSection from "@/components/portal/PatientPasswordSection"
 import { AlertTriangle } from "lucide-react"
+import PushToggle from "@/components/shared/PushToggle"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Profile" }
@@ -45,6 +46,12 @@ export default async function ProfilePage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className={card}>
+        <h2 className="text-base font-semibold text-foreground mb-1">Notifications</h2>
+        <p className="text-sm text-muted-foreground mb-4">Get an alert on this device for new messages, test results, refill updates and appointment reminders.</p>
+        <PushToggle />
       </section>
 
       <section className={card}>

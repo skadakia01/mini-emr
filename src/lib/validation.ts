@@ -31,12 +31,15 @@ const appointmentFields = {
   repeatSchedule: z.enum(["NONE", "WEEKLY", "BIWEEKLY", "MONTHLY"]),
   endDate: optionalDate,
   durationMinutes: z.number().int().min(5).max(480),
+  visitType: z.enum(["IN_PERSON", "TELEHEALTH"]),
+  locationId: z.number().int().positive().nullish(),
 }
 export const appointmentCreateSchema = z.object({
   patientId: z.number().int().positive(),
   ...appointmentFields,
   repeatSchedule: appointmentFields.repeatSchedule.default("NONE"),
   durationMinutes: appointmentFields.durationMinutes.default(30),
+  visitType: appointmentFields.visitType.default("IN_PERSON"),
 })
 export const appointmentUpdateSchema = z.object(appointmentFields).partial()
 
@@ -145,3 +148,76 @@ export const waitlistSchema = z.object({
   organization: optionalText(150),
   role: optionalText(80),
 })
+
+// ── v3 ─────────────────────────────────────────────────────────────────────
+const isTimeZone = (tz: string) => {
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true } catch { return false }
+}
+export const locationSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  address: z.string().trim().min(1).max(300),
+  phone: optionalText(30),
+  timezone: z.string().trim().refine(isTimeZone, "Unknown time zone (use an IANA name like America/Chicago)"),
+  active: z.boolean().default(true),
+})
+export const locationUpdateSchema = locationSchema.partial()
+
+export const insuranceSchema = z.object({
+  payerName: z.string().trim().min(1).max(120),
+  planName: optionalText(120),
+  memberId: z.string().trim().min(1).max(60),
+  groupNumber: optionalText(60),
+  subscriberName: optionalText(120),
+  relationship: z.enum(["SELF", "SPOUSE", "CHILD", "OTHER"]).default("SELF"),
+  isPrimary: z.boolean().default(true),
+  effectiveDate: optionalDate,
+})
+export const insuranceUpdateSchema = insuranceSchema.partial().extend({ active: z.boolean().optional() })
+
+const cents = z.number().int().min(0).max(100_000_00)
+export const invoiceCreateSchema = z.object({
+  patientId: z.number().int().positive(),
+  lines: z
+    .array(z.object({
+      code: optionalText(10),
+      description: z.string().trim().min(1).max(200),
+      quantity: z.number().int().min(1).max(100),
+      unitPriceCents: cents,
+    }))
+    .min(1, "Add at least one line")
+    .max(50),
+  dueAt: optionalDate,
+  notes: optionalText(1000),
+  issue: z.boolean().default(false),
+})
+export const invoiceActionSchema = z.object({ action: z.enum(["issue", "void"]) })
+export const paymentSchema = z.object({
+  amountCents: z.number().int().min(1).max(100_000_00),
+  method: z.enum(["CARD", "CASH", "CHECK", "INSURANCE", "OTHER"]),
+  reference: optionalText(100),
+  receivedAt: z.coerce.date().optional(),
+})
+
+export const screeningSchema = z.object({
+  type: z.enum(["PHQ9", "GAD7"]),
+  answers: z.array(z.number().int().min(0).max(3)).min(7).max(9),
+})
+
+export const immunizationSchema = z.object({
+  vaccine: z.string().trim().min(1).max(120),
+  cvxCode: z.preprocess((v) => (v === "" ? null : v), z.string().trim().regex(/^\d{1,3}$/, "CVX codes are 1–3 digits").nullish()),
+  administeredAt: z.coerce.date(),
+  doseNumber: z.number().int().min(1).max(10).nullish(),
+  lotNumber: optionalText(40),
+  site: optionalText(60),
+})
+
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.url().max(1000).refine((u) => u.startsWith("https://"), "Push endpoints must be HTTPS"),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+})
+
+export const signalSchema = z.object({
+  type: z.enum(["hello", "offer", "answer", "ice", "bye"]),
+  payload: z.unknown().optional(),
+}).refine((s) => JSON.stringify(s.payload ?? null).length <= 20_000, "Signal too large")

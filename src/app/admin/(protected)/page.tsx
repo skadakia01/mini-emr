@@ -6,6 +6,7 @@ import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
 import { appointmentsInWindow, refillsInWindow } from "@/lib/search"
 import OccurrenceStatusSelect from "@/components/admin/OccurrenceStatusSelect"
 import RefillDecisionButtons from "@/components/admin/RefillDecisionButtons"
+import JoinVideoButton from "@/components/telehealth/JoinVideoButton"
 import { Users, Calendar, Pill, Clock, Activity, ShieldAlert, UserX, Inbox } from "lucide-react"
 
 export const dynamic = "force-dynamic"
@@ -23,7 +24,7 @@ export default async function AdminPage() {
     prisma.patient.count(),
     prisma.appointment.findMany({
       where: appointmentsInWindow(today.from, today.to),
-      include: { outcomes: true, patient: { select: { firstName: true, lastName: true } } },
+      include: { outcomes: true, location: { select: { name: true } }, patient: { select: { firstName: true, lastName: true } } },
     }),
     prisma.appointment.findMany({ where: appointmentsInWindow(now, weekEnd), include: { outcomes: true } }),
     prisma.prescription.findMany({ where: refillsInWindow(now, weekEnd) }),
@@ -105,8 +106,11 @@ export default async function AdminPage() {
                     </div>
                     <Link href={`/admin/patients/${a.patientId}`} className="flex-1 min-w-0 hover:underline">
                       <p className="text-sm font-medium text-foreground truncate">{p.firstName} {p.lastName}</p>
-                      <p className="text-xs text-muted-foreground truncate">{a.providerName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{a.providerName}{a.location && ` · ${a.location.name}`}</p>
                     </Link>
+                    {a.visitType === "TELEHEALTH" && status === "SCHEDULED" && can(staff.role, "telehealth:join") && (
+                      <JoinVideoButton appointmentId={a.id} occurrenceAt={d} durationMinutes={a.durationMinutes} base="/admin/visit" now={now} />
+                    )}
                     <OccurrenceStatusSelect appointmentId={a.id} occurrenceAt={d.toISOString()} status={status} />
                   </li>
                 )

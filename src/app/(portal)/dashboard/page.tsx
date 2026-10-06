@@ -2,7 +2,7 @@ import { addDays, format } from "date-fns"
 import Link from "next/link"
 import { requirePatient } from "@/lib/auth-guard"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle, FileHeart, MessagesSquare } from "lucide-react"
+import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle, FileHeart, MessagesSquare, Receipt, FolderOpen, ClipboardCheck, Bell } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
@@ -188,6 +188,10 @@ export default async function DashboardPage() {
             { href: "/prescriptions", label: "Medications", sub: "Refills & requests", icon: Pill, tint: "bg-amber-50 dark:bg-amber-500/15 text-amber-600" },
             { href: "/health", label: "Health record", sub: "Vitals, labs, conditions", icon: FileHeart, tint: "bg-green-50 dark:bg-green-500/15 text-green-600" },
             { href: "/messages", label: "Messages", sub: unread ? `${unread} unread` : "Ask your care team", icon: MessagesSquare, tint: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600" },
+            { href: "/billing", label: "Billing", sub: "Statements & insurance", icon: Receipt, tint: "bg-orange-50 dark:bg-orange-500/15 text-orange-600" },
+            { href: "/documents", label: "Documents", sub: "Upload & download", icon: FolderOpen, tint: "bg-violet-50 dark:bg-violet-500/15 text-violet-600" },
+            { href: "/screenings", label: "Check-ins", sub: "PHQ-9 & GAD-7", icon: ClipboardCheck, tint: "bg-red-50 dark:bg-red-500/15 text-red-600" },
+            { href: "/profile", label: "Notifications", sub: "Get alerts on this device", icon: Bell, tint: "bg-green-50 dark:bg-green-500/15 text-green-600" },
           ].map(({ href, label, sub, icon: Icon, tint }) => (
             <Link key={href} href={href} className="bg-card border border-border rounded-xl p-4 shadow-sm hover:shadow-md hover:border-primary/30 transition-all group">
               <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tint}`}><Icon className="w-4 h-4" /></div>

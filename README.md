@@ -4,9 +4,9 @@ A full-stack Electronic Medical Records system with a **patient portal** and a *
 
 **Landing page** (`/`): product overview, coming-soon waitlist, links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
 
-**Patient portal** (`/login`): dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs; printable), secure messaging, profile and password management.
+**Patient portal** (`/login`): dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance, documents, PHQ-9/GAD-7 check-ins, push notifications.
 
-**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule, prescribing with allergy checks, refill review, secure inbox, staff management, audit log, waitlist.
+**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist.
 
 ---
 
@@ -155,12 +155,20 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/prescriptions` | 3-month refill schedule + request refill |
 | `/health` | Conditions, allergies, meds, vitals charts, labs; print / save as PDF |
 | `/messages` | Secure messages with the care team |
+| `/visit/:room` | Video visit (opens 15 min before) |
+| `/billing` | Balance, statements, insurance |
+| `/documents` | Upload / download documents |
+| `/screenings` | PHQ-9 and GAD-7 check-ins |
 | `/profile` | Contact details, allergies on file, change password |
 | `/forgot-password` | Request a reset link (`/reset-password?token=…` completes it) |
 | `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
 | `/admin/patients/:id` | Appointments, visit log, prescriptions, allergies and clinical notes |
 | `/admin/patients` | Patient search + pagination |
 | `/admin/schedule` | Day / week agenda with provider filter |
+| `/admin/billing` | A/R aging, open invoices; `/admin/billing/:id` invoice + payments |
+| `/admin/reports` | KPIs and charts (Admin only) |
+| `/admin/locations` | Clinics and time zones (Admin only) |
+| `/admin/visit/:room` | Clinician side of a video visit |
 | `/admin/inbox` | Patient conversations (unread first) |
 | `/admin/waitlist` | Landing-page sign-ups + CSV export (Admin only) |
 | `/admin/staff` | Staff accounts and roles (Admin only) |
@@ -182,6 +190,11 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | Approve / deny refill requests | ✅ | ✅ | — |
 | Problems, vitals, labs (read and write) | ✅ | ✅ | — |
 | Secure messaging inbox | ✅ | ✅ | ✅ |
+| Documents (view, upload) | ✅ | ✅ | ✅ |
+| Billing, invoices, payments | ✅ | — | ✅ |
+| Join video visits | ✅ | ✅ | — |
+| Immunizations, screenings, FHIR export | ✅ | ✅ | — |
+| Locations, reports | ✅ | — | — |
 | Delete patients, manage staff, read audit log | ✅ | — | — |
 
 Defined once in `PERMISSIONS` (`src/lib/staff-session.ts`) and enforced in every route handler; the UI hides what a role can't do. Allergies are visible to every role because they're a safety signal.
@@ -240,7 +253,9 @@ In your Vercel project → Settings → Environment Variables, add:
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | First admin account, created on deploy |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Required for password-reset, message-notification and reminder emails ([resend.com](https://resend.com)) |
 | `CRON_SECRET` | Any long random string; Vercel Cron sends it to `/api/cron/reminders` |
-| `PRACTICE_TIMEZONE` | e.g. `America/New_York`, used in reminder emails |
+| `PRACTICE_TIMEZONE` | e.g. `America/New_York`, fallback when a visit has no location |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Push notifications; generate once with `npx web-push generate-vapid-keys` |
+| `TURN_URL` / `TURN_USERNAME` / `TURN_CREDENTIAL` | Optional TURN relay so video works on strict corporate/hospital networks |
 
 ### Step 5 — Deploy
 
@@ -293,6 +308,14 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 6. **My account**: change your password (keeps this session, ends the others)
 
 ---
+
+## How the v3 features work
+
+- **Telehealth**: the clinician's browser calls the patient's directly (WebRTC). Our server only relays the connection handshake through `/api/telehealth/:room/signals`, after checking the visit, the person and the time window. Video never touches our server and is encrypted end to end. Without a TURN server, roughly 1 in 10 strict networks can't connect; add one before relying on video for every patient.
+- **Push**: subscriptions are stored per device; payloads are generic ("You have a new message") because they transit Apple/Google push services. Dead subscriptions are removed automatically.
+- **Documents**: stored in Postgres (fine for thousands of files). Moving to S3 or Vercel Blob is a contained change in the upload/download routes.
+- **Billing**: tracks charges and payments, including insurance payments you post from EOBs. Card processing (Stripe) and electronic claims (X12 837 via a clearinghouse) need accounts you'd open; the data model is ready for both.
+- **Screenings**: PHQ-9/GAD-7 scored per the published instruments. Any non-zero answer to PHQ-9 item 9 is treated as urgent regardless of total score.
 
 ## Installing the app
 

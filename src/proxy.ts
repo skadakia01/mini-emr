@@ -3,7 +3,7 @@ import { getToken } from "next-auth/jwt"
 import { STAFF_COOKIE, parseStaffToken } from "@/lib/staff-token"
 
 // Optimistic redirects only. Real authorization happens in each route handler / page.
-const PORTAL_ROUTES = ["/dashboard", "/appointments", "/prescriptions", "/profile", "/health", "/messages"]
+const PORTAL_ROUTES = ["/dashboard", "/appointments", "/prescriptions", "/profile", "/health", "/messages", "/visit", "/billing", "/documents", "/screenings"]
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
@@ -22,5 +22,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard", "/appointments", "/prescriptions", "/profile", "/health", "/messages/:path*", "/admin/:path*"],
+  matcher: ["/dashboard", "/appointments", "/prescriptions", "/profile", "/health", "/messages/:path*", "/visit/:path*", "/billing/:path*", "/documents", "/screenings", "/admin/:path*"],
 }

@@ -1,5 +1,6 @@
 import { format } from "date-fns"
-import { AlertTriangle, ListChecks, Pill } from "lucide-react"
+import { AlertTriangle, Download, ListChecks, Pill } from "lucide-react"
+import Immunizations from "@/components/clinical/Immunizations"
 import { prisma } from "@/lib/prisma"
 import { requirePatient } from "@/lib/auth-guard"
 import { BRAND } from "@/config/brand"
@@ -13,10 +14,11 @@ export const metadata = { title: "Health record" }
 
 export default async function HealthPage() {
   const patient = await requirePatient()
-  const [problems, vitals, labs] = await Promise.all([
+  const [problems, vitals, labs, immunizations] = await Promise.all([
     prisma.problem.findMany({ where: { patientId: patient.id }, orderBy: { createdAt: "desc" } }),
     prisma.vital.findMany({ where: { patientId: patient.id }, orderBy: { recordedAt: "desc" }, take: 100 }),
     prisma.labResult.findMany({ where: { patientId: patient.id }, orderBy: { collectedAt: "desc" } }),
+    prisma.immunization.findMany({ where: { patientId: patient.id }, orderBy: { administeredAt: "desc" } }),
   ])
   const card = "bg-card border border-border rounded-2xl shadow-sm p-5 break-inside-avoid"
 
@@ -28,7 +30,12 @@ export default async function HealthPage() {
           <p className="text-sm text-muted-foreground">{patient.firstName} {patient.lastName}{patient.dateOfBirth && ` · DOB ${format(patient.dateOfBirth, "MMM d, yyyy")}`}</p>
           <p className="hidden print:block text-xs text-muted-foreground mt-1">Printed from {BRAND.name} on {format(new Date(), "MMM d, yyyy")}</p>
         </div>
-        <PrintButton />
+        <div className="print:hidden flex flex-wrap gap-2">
+          <a href="/api/portal/fhir" className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted" title="Standard FHIR R4 format other apps and providers can import">
+            <Download className="w-4 h-4" /> Download my data (FHIR)
+          </a>
+          <PrintButton />
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -58,6 +65,8 @@ export default async function HealthPage() {
         <h2 className="text-base font-semibold text-foreground">Vitals</h2>
         <VitalsView vitals={vitals} />
       </section>
+
+      <Immunizations rows={immunizations} />
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">Lab results</h2>

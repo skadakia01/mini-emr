@@ -5,6 +5,8 @@ import { expandAppointments } from "@/lib/schedule-utils"
 import { Calendar, CalendarPlus, Clock, ChevronLeft, RefreshCw } from "lucide-react"
 import StatusBadge from "@/components/shared/StatusBadge"
 import CancelVisitButton from "@/components/portal/CancelVisitButton"
+import JoinVideoButton from "@/components/telehealth/JoinVideoButton"
+import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Appointments" }
@@ -26,6 +28,7 @@ export default async function AppointmentsPage() {
   const patient = await requirePatient()
 
   const now = new Date()
+  const locationsById = new Map((await prisma.location.findMany()).map((l) => [l.id, l]))
   const threeMonths = addMonths(now, 3)
   const expanded = expandAppointments(patient.appointments, now, threeMonths)
 
@@ -118,6 +121,16 @@ export default async function AppointmentsPage() {
                               <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                               <span className="text-sm text-muted-foreground">{dateLabel(occurrenceDate)} · {format(occurrenceDate, "h:mm")}–{format(addMinutes(occurrenceDate, appointment.durationMinutes), "h:mm a")}</span>
                             </div>
+                            {appointment.visitType === "IN_PERSON" && appointment.locationId && locationsById.get(appointment.locationId) && (
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationsById.get(appointment.locationId)!.address)}`}
+                                target="_blank"
+                                rel="noopener"
+                                className="mt-1 block text-xs text-muted-foreground hover:text-foreground hover:underline"
+                              >
+                                📍 {locationsById.get(appointment.locationId)!.name} · {locationsById.get(appointment.locationId)!.address}
+                              </a>
+                            )}
                           </div>
                           <div className="flex flex-col items-end gap-2 flex-shrink-0">
                             {status === "SCHEDULED" ? (
@@ -125,6 +138,9 @@ export default async function AppointmentsPage() {
                                 {repeat.label}
                               </span>
                             ) : <StatusBadge status={status} />}
+                            {appointment.visitType === "TELEHEALTH" && status === "SCHEDULED" && (
+                              <JoinVideoButton appointmentId={appointment.id} occurrenceAt={occurrenceDate} durationMinutes={appointment.durationMinutes} base="/visit" now={now} />
+                            )}
                             {cancellable && (
                               <CancelVisitButton
                                 appointmentId={appointment.id}

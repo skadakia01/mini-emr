@@ -25,7 +25,7 @@ import { LabForm, ProblemForm, VitalsForm } from "@/components/clinical/ChartEnt
 import NewThreadButton from "@/components/messages/NewThreadButton"
 import {
   Mail, Phone, MapPin, Calendar, Pill, Edit2, Plus, Trash2,
-  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle, LayoutGrid, HeartPulse, FlaskConical,
+  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle, LayoutGrid, HeartPulse, FlaskConical, FileText, Receipt, FileJson,
 } from "lucide-react"
 
 type Appointment = {
@@ -36,6 +36,8 @@ type Appointment = {
   repeatSchedule: "NONE" | "WEEKLY" | "BIWEEKLY" | "MONTHLY"
   endDate: string | null
   durationMinutes: number
+  visitType: "IN_PERSON" | "TELEHEALTH"
+  locationId: number | null
 }
 
 type Prescription = {
@@ -73,9 +75,11 @@ type Perms = {
   readClinical: boolean
   writeClinical: boolean
   message: boolean
+  documents: boolean
+  fhir: boolean
 }
 
-type Tab = "overview" | "appointments" | "visits" | "prescriptions" | "vitals" | "labs" | "clinical"
+type Tab = "overview" | "appointments" | "visits" | "prescriptions" | "vitals" | "labs" | "clinical" | "documents" | "billing"
 
 const REPEAT_LABEL: Record<string, string> = {
   NONE: "One-time", WEEKLY: "Weekly", BIWEEKLY: "Biweekly", MONTHLY: "Monthly",
@@ -109,7 +113,7 @@ function fmtDateTime(val: string) {
   }).format(new Date(val))
 }
 
-export default function PatientDetailClient({ patient, visits, perms }: { patient: Patient; visits: Visit[]; perms: Perms }) {
+export default function PatientDetailClient({ patient, visits, perms, locations, extra }: { patient: Patient; visits: Visit[]; perms: Perms; locations: { id: number; name: string }[]; extra?: Partial<Record<"documents" | "billing" | "clinicalExtra", React.ReactNode>> }) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>("overview")
   const [sendingReset, setSendingReset] = useState(false)
@@ -139,6 +143,8 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
           { id: "clinical" as const, label: "Clinical", icon: Stethoscope, count: patient.problems.filter((p) => p.status === "ACTIVE").length },
         ]
       : []),
+    ...(extra?.documents ? [{ id: "documents" as const, label: "Documents", icon: FileText }] : []),
+    { id: "billing", label: "Billing", icon: Receipt },
   ]
 
   const [editPatientOpen, setEditPatientOpen] = useState(false)
@@ -219,6 +225,15 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
 
           <div className="flex flex-col items-end gap-4 flex-shrink-0">
             <div className="flex gap-2 flex-wrap justify-end">
+            {perms.fhir && (
+              <a
+                href={`/api/patients/${patient.id}/fhir`}
+                className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                title="Export the full record as a FHIR R4 bundle"
+              >
+                <FileJson className="w-3.5 h-3.5" /> FHIR
+              </a>
+            )}
             {perms.message && (
               <NewThreadButton
                 endpoint="/api/threads"
@@ -440,6 +455,10 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
         </section>
       )}
 
+      {tab === "documents" && extra?.documents}
+      {tab === "billing" && extra?.billing}
+      {tab === "clinical" && extra?.clinicalExtra}
+
       {tab === "clinical" && perms.readClinical && (
         <ClinicalPanel patientId={patient.id} allergies={patient.allergies} notes={patient.notes} canWrite={perms.writeClinical} />
       )}
@@ -555,6 +574,7 @@ export default function PatientDetailClient({ patient, visits, perms }: { patien
             <DialogTitle>{editingAppt ? "Edit Appointment" : "Add Appointment"}</DialogTitle>
           </DialogHeader>
           <AppointmentForm
+            locations={locations}
             patientId={patient.id}
             appointment={editingAppt ?? undefined}
             onSuccess={() => { setApptFormOpen(false); setEditingAppt(null) }}

@@ -22,6 +22,8 @@ export default function AdminLoginPage() {
         body: JSON.stringify({ email, password }),
       })
       if (res.ok) {
+        // Full page load on purpose: guarantees the new session cookie is sent and no stale RSC cache is reused.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.href = "/admin"
       } else {
         const json = await res.json().catch(() => ({}))

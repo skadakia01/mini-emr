@@ -29,6 +29,8 @@ const schema = z.object({
   repeatSchedule: z.enum(["NONE", "WEEKLY", "BIWEEKLY", "MONTHLY"]),
   endDate: z.string().optional(),
   durationMinutes: z.string(),
+  visitType: z.enum(["IN_PERSON", "TELEHEALTH"]),
+  locationId: z.string(),
 })
 
 const DURATIONS = ["15", "30", "45", "60", "90", "120"]
@@ -42,9 +44,12 @@ type AppointmentData = {
   repeatSchedule: "NONE" | "WEEKLY" | "BIWEEKLY" | "MONTHLY"
   endDate: string | null
   durationMinutes: number
+  visitType: "IN_PERSON" | "TELEHEALTH"
+  locationId: number | null
 }
 
 type Props = {
+  locations: { id: number; name: string }[]
   patientId: number
   appointment?: AppointmentData
   onSuccess: () => void
@@ -56,7 +61,7 @@ function toDateTimeLocal(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export default function AppointmentForm({ patientId, appointment, onSuccess }: Props) {
+export default function AppointmentForm({ patientId, appointment, onSuccess, locations }: Props) {
   const router = useRouter()
   const isEdit = !!appointment
 
@@ -67,6 +72,8 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
       dateTime: appointment ? toDateTimeLocal(appointment.dateTime) : "",
       repeatSchedule: appointment?.repeatSchedule ?? "NONE",
       durationMinutes: String(appointment?.durationMinutes ?? 30),
+      visitType: appointment?.visitType ?? "IN_PERSON",
+      locationId: String(appointment?.locationId ?? locations[0]?.id ?? ""),
       endDate: appointment?.endDate
         ? new Date(appointment.endDate).toISOString().split("T")[0]
         : "",
@@ -74,6 +81,7 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
   })
 
   const repeatSchedule = useWatch({ control: form.control, name: "repeatSchedule" })
+  const visitType = useWatch({ control: form.control, name: "visitType" })
 
   async function onSubmit(values: FormValues) {
     try {
@@ -83,6 +91,9 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
         dateTime: new Date(values.dateTime).toISOString(),
         repeatSchedule: values.repeatSchedule,
         durationMinutes: Number(values.durationMinutes),
+        visitType: values.visitType,
+        // Telehealth visits have no physical location.
+        locationId: values.visitType === "IN_PERSON" && values.locationId ? Number(values.locationId) : null,
         endDate:
           values.repeatSchedule !== "NONE" && values.endDate
             ? new Date(values.endDate).toISOString()
@@ -126,6 +137,50 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
             <FormMessage />
           </FormItem>
         )} />
+
+        <FormItem>
+          <FormLabel>Visit type</FormLabel>
+          <Controller
+            name="visitType"
+            control={form.control}
+            render={({ field }) => (
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Visit type">
+                {([["IN_PERSON", "In person"], ["TELEHEALTH", "Video visit"]] as const).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={field.value === v}
+                    onClick={() => field.onChange(v)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${field.value === v ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          />
+        </FormItem>
+
+        {visitType === "IN_PERSON" && locations.length > 0 && (
+          <FormItem>
+            <FormLabel>Location</FormLabel>
+            <Controller
+              name="locationId"
+              control={form.control}
+              render={({ field }) => (
+                <select
+                  aria-label="Location"
+                  value={field.value}
+                  onChange={(e) => field.onChange(e.target.value)}
+                  className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm"
+                >
+                  {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              )}
+            />
+          </FormItem>
+        )}
 
         <FormItem>
           <FormLabel>Duration</FormLabel>

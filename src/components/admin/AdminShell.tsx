@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  CalendarDays, ClipboardList, Inbox, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
+  BarChart3, CalendarDays, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
 } from "lucide-react"
 import ThemeToggle from "@/components/shared/ThemeToggle"
 import CommandPalette from "./CommandPalette"
@@ -15,7 +15,7 @@ import { BRAND } from "@/config/brand"
 
 const ICONS = {
   dashboard: LayoutDashboard, patients: Users, schedule: CalendarDays, inbox: Inbox,
-  staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket,
+  staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket, billing: Receipt, reports: BarChart3, locations: MapPin,
 }
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
 
