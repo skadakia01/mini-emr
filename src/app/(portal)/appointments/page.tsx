@@ -3,15 +3,16 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { requirePatientSession, getPatientFromSession } from "@/lib/auth-guard"
 import { expandAppointments, type AppointmentOccurrence } from "@/lib/schedule-utils"
-import { Calendar, Clock, ChevronLeft, RefreshCw } from "lucide-react"
+import { Calendar, CalendarPlus, Clock, ChevronLeft, RefreshCw } from "lucide-react"
 
 export const dynamic = "force-dynamic"
+export const metadata = { title: "Appointments" }
 
 const REPEAT_LABEL: Record<string, { label: string; color: string }> = {
-  NONE:     { label: "One-time",  color: "bg-gray-100 text-gray-600" },
-  WEEKLY:   { label: "Weekly",    color: "bg-blue-50 text-blue-700" },
-  BIWEEKLY: { label: "Biweekly", color: "bg-violet-50 text-violet-700" },
-  MONTHLY:  { label: "Monthly",   color: "bg-green-50 text-green-700" },
+  NONE:     { label: "One-time",  color: "bg-muted text-foreground/70" },
+  WEEKLY:   { label: "Weekly",    color: "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300" },
+  BIWEEKLY: { label: "Biweekly", color: "bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300" },
+  MONTHLY:  { label: "Monthly",   color: "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300" },
 }
 
 function dateLabel(date: Date) {
@@ -42,7 +43,7 @@ export default async function AppointmentsPage() {
       <div className="mb-8">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-gray-700 mb-5 transition-colors"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground/80 mb-5 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
           Back to Dashboard
@@ -52,28 +53,36 @@ export default async function AppointmentsPage() {
             <Calendar className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Upcoming Appointments</h1>
-            <p className="text-sm text-gray-400">Next 3 months · {expanded.length} occurrence{expanded.length !== 1 ? "s" : ""}</p>
+            <h1 className="text-xl font-bold text-foreground">Upcoming Appointments</h1>
+            <p className="text-sm text-muted-foreground">Next 3 months · {expanded.length} occurrence{expanded.length !== 1 ? "s" : ""}</p>
           </div>
+          <a
+            href="/api/portal/calendar"
+            download
+            className="ml-auto inline-flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-lg border border-border bg-card hover:bg-muted transition-colors"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            <span className="hidden sm:inline">Add to calendar</span>
+          </a>
         </div>
       </div>
 
       {expanded.length === 0 ? (
-        <div className="bg-white border border-gray-100 rounded-2xl p-12 text-center shadow-sm">
-          <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Calendar className="w-6 h-6 text-gray-300" />
+        <div className="bg-card border border-border rounded-2xl p-12 text-center shadow-sm">
+          <div className="w-14 h-14 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+            <Calendar className="w-6 h-6 text-muted-foreground/60" />
           </div>
-          <p className="text-gray-600 font-medium">No upcoming appointments</p>
-          <p className="text-gray-400 text-sm mt-1">Nothing scheduled in the next 3 months.</p>
+          <p className="text-foreground/70 font-medium">No upcoming appointments</p>
+          <p className="text-muted-foreground text-sm mt-1">Nothing scheduled in the next 3 months.</p>
         </div>
       ) : (
         <div className="space-y-8">
           {Object.entries(grouped).map(([month, occs]) => (
             <div key={month}>
               <div className="flex items-center gap-3 mb-4">
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">{month}</span>
-                <div className="flex-1 h-px bg-gray-100" />
-                <span className="text-xs text-gray-300">{occs.length}</span>
+                <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{month}</span>
+                <div className="flex-1 h-px bg-muted" />
+                <span className="text-xs text-muted-foreground/60">{occs.length}</span>
               </div>
 
               <div className="space-y-3">
@@ -83,7 +92,7 @@ export default async function AppointmentsPage() {
                   return (
                     <div
                       key={`${appointment.id}-${occurrenceDate.getTime()}`}
-                      className="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+                      className="bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
                     >
                       <div className="flex items-stretch">
                         {/* Date column */}
@@ -102,10 +111,10 @@ export default async function AppointmentsPage() {
                         {/* Content */}
                         <div className="flex-1 px-5 py-4 flex items-center justify-between gap-4">
                           <div>
-                            <p className="font-semibold text-gray-900">{appointment.providerName}</p>
+                            <p className="font-semibold text-foreground">{appointment.providerName}</p>
                             <div className="flex items-center gap-1.5 mt-1.5">
-                              <Clock className="w-3.5 h-3.5 text-gray-400" />
-                              <span className="text-sm text-gray-500">{dateLabel(occurrenceDate)} at {format(occurrenceDate, "h:mm a")}</span>
+                              <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                              <span className="text-sm text-muted-foreground">{dateLabel(occurrenceDate)} at {format(occurrenceDate, "h:mm a")}</span>
                             </div>
                           </div>
                           <div className="flex flex-col items-end gap-2 flex-shrink-0">
@@ -113,7 +122,7 @@ export default async function AppointmentsPage() {
                               {repeat.label}
                             </span>
                             {isRecurring && (
-                              <div className="flex items-center gap-1 text-xs text-gray-400">
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <RefreshCw className="w-3 h-3" />
                                 <span>Recurring</span>
                               </div>

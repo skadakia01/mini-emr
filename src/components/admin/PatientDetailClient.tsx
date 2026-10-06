@@ -54,18 +54,18 @@ const REPEAT_LABEL: Record<string, string> = {
   NONE: "One-time", WEEKLY: "Weekly", BIWEEKLY: "Biweekly", MONTHLY: "Monthly",
 }
 const REPEAT_COLOR: Record<string, string> = {
-  NONE: "bg-gray-100 text-gray-600",
-  WEEKLY: "bg-blue-50 text-blue-700",
-  BIWEEKLY: "bg-violet-50 text-violet-700",
-  MONTHLY: "bg-green-50 text-green-700",
+  NONE: "bg-muted text-foreground/70",
+  WEEKLY: "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  BIWEEKLY: "bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  MONTHLY: "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300",
 }
 const REFILL_LABEL: Record<string, string> = {
   NONE: "One-time", MONTHLY: "Monthly", QUARTERLY: "Quarterly",
 }
 const REFILL_COLOR: Record<string, string> = {
-  NONE: "bg-gray-100 text-gray-600",
-  MONTHLY: "bg-green-50 text-green-700",
-  QUARTERLY: "bg-amber-50 text-amber-700",
+  NONE: "bg-muted text-foreground/70",
+  MONTHLY: "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300",
+  QUARTERLY: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300",
 }
 
 function fmt(val: string | null) {
@@ -93,6 +93,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
   const [rxFormOpen, setRxFormOpen] = useState(false)
   const [editingRx, setEditingRx] = useState<Prescription | null>(null)
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null)
+  const [deletingPatient, setDeletingPatient] = useState(false)
 
   async function deleteAppointment(id: number) {
     const res = await fetch(`/api/appointments/${id}`, { method: "DELETE" })
@@ -105,6 +106,14 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
     const res = await fetch(`/api/prescriptions/${id}`, { method: "DELETE" })
     if (!res.ok) throw new Error("Failed to delete prescription")
     toast.success("Prescription deleted")
+    router.refresh()
+  }
+
+  async function deletePatient() {
+    const res = await fetch(`/api/patients/${patient.id}`, { method: "DELETE" })
+    if (!res.ok) throw new Error("Failed to delete patient")
+    toast.success("Patient deleted")
+    router.push("/admin")
     router.refresh()
   }
 
@@ -154,6 +163,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
           </div>
 
           <div className="flex flex-col items-end gap-4 flex-shrink-0">
+            <div className="flex gap-2">
             <button
               onClick={() => setEditPatientOpen(true)}
               className="inline-flex items-center gap-1.5 bg-white/20 hover:bg-white/30 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
@@ -161,6 +171,14 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
               <Edit2 className="w-3.5 h-3.5" />
               Edit Patient
             </button>
+            <button
+              onClick={() => setDeletingPatient(true)}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-red-500/80 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete
+            </button>
+            </div>
             <div className="flex gap-5 text-center">
               <div>
                 <p className="text-2xl font-bold">{patient.appointments.length}</p>
@@ -177,7 +195,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
       </div>
 
       {/* Pill tabs */}
-      <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6">
+      <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6">
         {(["appointments", "prescriptions"] as const).map((t) => (
           <button
             key={t}
@@ -185,8 +203,8 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
             className={cn(
               "flex-1 flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg transition-all",
               tab === t
-                ? "bg-white text-gray-900 shadow-sm"
-                : "text-gray-500 hover:text-gray-700",
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground/80",
             )}
           >
             {t === "appointments"
@@ -195,7 +213,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
             {t === "appointments" ? "Appointments" : "Prescriptions"}
             <span className={cn(
               "text-xs rounded-full px-2 py-0.5 font-bold transition-colors",
-              tab === t ? "bg-indigo-600 text-white" : "bg-gray-200 text-gray-500",
+              tab === t ? "bg-indigo-600 text-white" : "bg-muted-foreground/15 text-muted-foreground",
             )}>
               {t === "appointments" ? patient.appointments.length : patient.prescriptions.length}
             </span>
@@ -207,7 +225,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
       {tab === "appointments" && (
         <div>
           <div className="flex justify-between items-center mb-4">
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted-foreground">
               {patient.appointments.length} appointment{patient.appointments.length !== 1 ? "s" : ""} on file
             </p>
             <button
@@ -220,19 +238,19 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
           </div>
 
           {patient.appointments.length === 0 ? (
-            <div className="bg-white border border-gray-100 rounded-2xl p-12 text-center shadow-sm">
-              <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Calendar className="w-6 h-6 text-gray-300" />
+            <div className="bg-card border border-border rounded-2xl p-12 text-center shadow-sm">
+              <div className="w-14 h-14 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+                <Calendar className="w-6 h-6 text-muted-foreground/60" />
               </div>
-              <p className="text-gray-600 font-medium">No appointments yet</p>
-              <p className="text-gray-400 text-sm mt-1">Click "Add Appointment" to schedule one.</p>
+              <p className="text-foreground/70 font-medium">No appointments yet</p>
+              <p className="text-muted-foreground text-sm mt-1">Click &quot;Add Appointment&quot; to schedule one.</p>
             </div>
           ) : (
             <div className="space-y-3">
               {patient.appointments.map((a) => (
                 <div
                   key={a.id}
-                  className="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+                  className="bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div className="flex items-stretch">
                     <div className="w-16 bg-indigo-600 flex flex-col items-center justify-center py-4 flex-shrink-0">
@@ -249,15 +267,15 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
 
                     <div className="flex-1 px-5 py-4 flex items-center justify-between gap-4">
                       <div>
-                        <p className="font-semibold text-gray-900">{a.providerName}</p>
+                        <p className="font-semibold text-foreground">{a.providerName}</p>
                         <div className="flex items-center gap-1.5 mt-1.5">
-                          <Clock className="w-3.5 h-3.5 text-gray-400" />
-                          <span className="text-sm text-gray-500">{fmtDateTime(a.dateTime)}</span>
+                          <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="text-sm text-muted-foreground">{fmtDateTime(a.dateTime)}</span>
                         </div>
                         {a.endDate && (
                           <div className="flex items-center gap-1.5 mt-1">
-                            <RefreshCw className="w-3 h-3 text-gray-300" />
-                            <span className="text-xs text-gray-400">Until {fmt(a.endDate)}</span>
+                            <RefreshCw className="w-3 h-3 text-muted-foreground/60" />
+                            <span className="text-xs text-muted-foreground">Until {fmt(a.endDate)}</span>
                           </div>
                         )}
                       </div>
@@ -271,14 +289,14 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                         <div className="flex gap-2">
                           <button
                             onClick={() => { setEditingAppt(a); setApptFormOpen(true) }}
-                            className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors border border-gray-200"
+                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                             Edit
                           </button>
                           <button
                             onClick={() => setDeletingApptId(a.id)}
-                            className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition-colors border border-gray-200"
+                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
@@ -298,7 +316,7 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
       {tab === "prescriptions" && (
         <div>
           <div className="flex justify-between items-center mb-4">
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted-foreground">
               {patient.prescriptions.length} prescription{patient.prescriptions.length !== 1 ? "s" : ""} on file
             </p>
             <button
@@ -311,40 +329,40 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
           </div>
 
           {patient.prescriptions.length === 0 ? (
-            <div className="bg-white border border-gray-100 rounded-2xl p-12 text-center shadow-sm">
-              <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Pill className="w-6 h-6 text-gray-300" />
+            <div className="bg-card border border-border rounded-2xl p-12 text-center shadow-sm">
+              <div className="w-14 h-14 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+                <Pill className="w-6 h-6 text-muted-foreground/60" />
               </div>
-              <p className="text-gray-600 font-medium">No prescriptions yet</p>
-              <p className="text-gray-400 text-sm mt-1">Click "Add Prescription" to add one.</p>
+              <p className="text-foreground/70 font-medium">No prescriptions yet</p>
+              <p className="text-muted-foreground text-sm mt-1">Click &quot;Add Prescription&quot; to add one.</p>
             </div>
           ) : (
             <div className="space-y-3">
               {patient.prescriptions.map((rx) => (
                 <div
                   key={rx.id}
-                  className="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+                  className="bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div className="flex items-stretch">
                     <div className="w-2 bg-amber-500 flex-shrink-0" />
                     <div className="flex-1 px-5 py-4 flex items-center justify-between gap-4">
                       <div>
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 bg-amber-50 border border-amber-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                          <div className="w-9 h-9 bg-amber-50 dark:bg-amber-500/15 border border-amber-100 dark:border-amber-500/30 rounded-lg flex items-center justify-center flex-shrink-0">
                             <Pill className="w-4 h-4 text-amber-600" />
                           </div>
                           <div>
-                            <p className="font-semibold text-gray-900">{rx.medicationName}</p>
-                            <p className="text-sm text-gray-500">{rx.dosage}</p>
+                            <p className="font-semibold text-foreground">{rx.medicationName}</p>
+                            <p className="text-sm text-muted-foreground">{rx.dosage}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-5 mt-2.5 ml-12">
-                          <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                            <Package className="w-3.5 h-3.5 text-gray-400" />
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Package className="w-3.5 h-3.5 text-muted-foreground" />
                             Qty: {rx.quantity}
                           </div>
-                          <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                            <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
                             Next refill: {fmt(rx.refillDate)}
                           </div>
                         </div>
@@ -359,14 +377,14 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
                         <div className="flex gap-2">
                           <button
                             onClick={() => { setEditingRx(rx); setRxFormOpen(true) }}
-                            className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors border border-gray-200"
+                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                             Edit
                           </button>
                           <button
                             onClick={() => setDeletingRxId(rx.id)}
-                            className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition-colors border border-gray-200"
+                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15 px-2.5 py-1.5 rounded-lg transition-colors border border-border"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
@@ -423,6 +441,14 @@ export default function PatientDetailClient({ patient }: { patient: Patient }) {
           />
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={deletingPatient}
+        onOpenChange={setDeletingPatient}
+        title="Delete Patient"
+        description={`Permanently delete ${patient.firstName} ${patient.lastName} and all of their appointments and prescriptions? This cannot be undone.`}
+        onConfirm={deletePatient}
+      />
 
       {/* Delete Appointment */}
       <DeleteConfirmDialog

@@ -1,18 +1,24 @@
 import { NextRequest, NextResponse } from "next/server"
+import { ADMIN_COOKIE, ADMIN_SESSION_TTL, createAdminToken, safeEqual } from "@/lib/admin-session"
+import { audit, clientIp, rateLimit, tooManyRequests } from "@/lib/api"
 
 export async function POST(req: NextRequest) {
-  const { password } = await req.json()
+  if (!rateLimit(`admin-login:${await clientIp()}`)) return tooManyRequests()
 
-  if (!process.env.ADMIN_PASSWORD || password !== process.env.ADMIN_PASSWORD) {
+  const { password } = await req.json().catch(() => ({}))
+  const expected = process.env.ADMIN_PASSWORD
+  if (!expected || typeof password !== "string" || !safeEqual(password, expected)) {
+    await audit("anonymous", "LOGIN_FAILED", "AdminSession")
     return NextResponse.json({ error: "Invalid password" }, { status: 401 })
   }
 
+  await audit("admin", "LOGIN", "AdminSession")
   const res = NextResponse.json({ ok: true })
-  res.cookies.set("admin_session", process.env.ADMIN_SESSION_SECRET!, {
+  res.cookies.set(ADMIN_COOKIE, createAdminToken(), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 60 * 60 * 24 * 7,
+    sameSite: "strict",
+    maxAge: ADMIN_SESSION_TTL,
     path: "/",
   })
   return res
@@ -20,6 +26,6 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true })
-  res.cookies.delete("admin_session")
+  res.cookies.delete(ADMIN_COOKIE)
   return res
 }

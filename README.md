@@ -30,10 +30,12 @@ A full-stack Electronic Medical Records system with a **patient portal** and a *
 |---|---|
 | Framework | Next.js 16.2.9 (App Router, TypeScript) |
 | Database ORM | Prisma 6 |
-| Database (local) | SQLite |
-| Database (production) | PostgreSQL (Neon recommended) |
+| Database | PostgreSQL (local via Docker, Neon/Supabase in prod) |
 | Auth (patients) | NextAuth v4 — Credentials provider, JWT sessions |
-| Auth (admin) | Cookie-based session (httpOnly, signed secret) |
+| Auth (admin) | HMAC-signed, expiring httpOnly session cookie |
+| Validation | Zod v4 on every API route (client + server) |
+| Theming | next-themes — light / dark / system |
+| Testing / CI | `node:test` via tsx · GitHub Actions (lint, typecheck, test, build) |
 | UI Components | shadcn/ui v4 (Base UI) |
 | Styling | Tailwind CSS v4 |
 | Date math | date-fns v4 |
@@ -54,16 +56,19 @@ src/
 │   │   ├── appointments/       # /appointments — 3-month schedule
 │   │   └── prescriptions/      # /prescriptions — 3-month refills
 │   ├── admin/
-│   │   ├── login/              # /admin/login — admin password page
-│   │   ├── page.tsx            # /admin — patient list + stats
-│   │   └── patients/[id]/      # /admin/patients/:id — patient detail
+│   │   ├── login/              # /admin/login — admin password page (no nav)
+│   │   └── (protected)/        # nav layout + page-level admin check
+│   │       ├── page.tsx        # /admin — practice dashboard
+│   │       └── patients/[id]/  # /admin/patients/:id — patient detail
 │   └── api/
 │       ├── auth/[...nextauth]/ # NextAuth handler
 │       ├── admin/auth/         # Admin session login/logout
 │       ├── patients/           # CRUD
 │       ├── appointments/       # CRUD
 │       ├── prescriptions/      # CRUD
-│       └── portal/me/          # Logged-in patient data
+│       ├── portal/me/          # Logged-in patient data
+│       ├── portal/calendar/    # .ics export of the 3-month schedule
+│       └── health/             # Health check
 ├── components/
 │   ├── admin/                  # PatientTable, PatientDetailClient, forms
 │   ├── portal/                 # LoginForm, PortalNav
@@ -72,7 +77,10 @@ src/
 │   └── medications.ts          # Medication + dosage list (matches gist)
 ├── lib/
 │   ├── auth.ts                 # NextAuth authOptions
-│   ├── auth-guard.ts           # Server-side session helpers
+│   ├── auth-guard.ts           # Server-side patient session helpers
+│   ├── admin-session.ts        # Signed admin session tokens
+│   ├── api.ts                  # requireAdmin, parseBody, rateLimit, audit
+│   ├── validation.ts           # Zod schemas for every write
 │   ├── prisma.ts               # Prisma client singleton
 │   └── schedule-utils.ts       # Recurring schedule expansion (appointments + prescriptions)
 ├── proxy.ts                    # Middleware — protects portal + admin routes
@@ -87,102 +95,74 @@ prisma/
 
 - **Route groups** — `(portal)` groups patient pages under a shared authenticated layout while keeping `/` at the root.
 - **Recurring schedule expansion** — `schedule-utils.ts` expands WEEKLY / BIWEEKLY / MONTHLY appointments and prescriptions into individual occurrences between `now` and `now + 3 months`. This runs server-side at render time — no cron jobs needed.
-- **Dual auth** — patients use NextAuth JWT (email + password). Admin uses a separate `httpOnly` cookie validated against `ADMIN_SESSION_SECRET` in the proxy (middleware). Completely independent — one doesn't affect the other.
-- **Proxy (middleware)** — `src/proxy.ts` guards `/dashboard`, `/appointments`, `/prescriptions` (NextAuth token check) and `/admin/*` (admin cookie check) before any page renders.
+- **Dual auth** — patients use NextAuth JWT (email + password); admins use a separate signed session cookie. See [Security](#security).
+- **Proxy** — `src/proxy.ts` does fast redirects for signed-out users; route handlers and pages re-check authorization themselves.
 
 ---
 
-## Local Development (SQLite)
+## Local Development
 
 ### Prerequisites
 
-- Node.js 18+
-- npm
+- Node.js 20+
+- PostgreSQL 15+ (or Docker)
 
-### 1. Clone the repo
+### Setup
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/mini-emr.git
 cd mini-emr
-```
-
-### 2. Install dependencies
-
-```bash
 npm install
-```
 
-### 3. Set up environment variables
+docker compose up -d          # local Postgres on :5432 (skip if you already run Postgres)
+cp .env.example .env.local    # then fill in secrets: openssl rand -hex 32
+cp .env.local .env            # Prisma CLI reads .env
 
-```bash
-cp .env.example .env.local
-```
-
-Edit `.env.local`:
-
-```env
-# Use an absolute path to avoid Prisma runtime path issues
-DATABASE_URL="file:///ABSOLUTE/PATH/TO/mini-emr/prisma/dev.db"
-# Example on Mac:
-# DATABASE_URL="file:///Users/yourname/projects/mini-emr/prisma/dev.db"
-
-NEXTAUTH_SECRET="any-random-string-32-chars-or-more"
-NEXTAUTH_URL="http://localhost:3000"
-
-# Admin portal credentials
-ADMIN_PASSWORD="admin123"
-ADMIN_SESSION_SECRET="any-random-secret-string"
-```
-
-> **Why absolute path?** Prisma CLI resolves `file:./dev.db` relative to the schema file (`prisma/dev.db`), but Prisma Client at runtime resolves it relative to the process working directory. Using an absolute path eliminates the mismatch.
-
-### 4. Run database migrations
-
-```bash
-npx prisma migrate dev --name init
-```
-
-### 5. Seed sample data
-
-```bash
+npx prisma migrate deploy
 npm run db:seed
+npm run dev
 ```
 
-This fetches the [provided JSON gist](https://gist.github.com/sbraford/73f63d75bb995b6597754c1707e40cc2) and seeds two patients:
+`ADMIN_SESSION_SECRET` must be at least 32 characters — the app refuses to sign admin sessions otherwise.
+
+Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/sbraford/73f63d75bb995b6597754c1707e40cc2)):
 
 | Name | Email | Password |
 |---|---|---|
 | Mark Johnson | mark@some-email-provider.net | Password123! |
 | Lisa Smith | lisa@some-email-provider.net | Password123! |
 
-### 6. Start the dev server
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000).
-
----
-
 ## Application URLs
 
 | URL | Description |
 |---|---|
-| `http://localhost:3000/` | Patient portal login |
-| `http://localhost:3000/dashboard` | Patient dashboard (requires login) |
-| `http://localhost:3000/appointments` | 3-month appointment schedule |
-| `http://localhost:3000/prescriptions` | 3-month refill schedule |
-| `http://localhost:3000/admin` | Admin dashboard (redirects to login) |
-| `http://localhost:3000/admin/login` | Admin login |
-
-**Admin password (local):** `admin123`
+| `/` | Patient portal login |
+| `/dashboard` | Patient dashboard |
+| `/appointments` | 3-month appointment schedule + "Add to calendar" (.ics) |
+| `/prescriptions` | 3-month refill schedule |
+| `/admin` | Practice dashboard (week ahead, activity feed, patients) |
+| `/admin/login` | Admin login |
+| `/api/health` | Health check for uptime monitors (checks DB) |
 
 ---
 
+## Security
+
+Patient data is PHI, so the app treats every request as untrusted:
+
+- **Authorization in every route handler and admin page**, not just the proxy (Next 16 docs: proxy is for optimistic checks only). Patient sessions can't reach admin APIs.
+- **Admin sessions** are `<expiry>.<HMAC-SHA256>` tokens, 8h TTL, `httpOnly` + `SameSite=Strict`. Password and signature checks are timing-safe.
+- **Patient sessions** are NextAuth JWTs with an 8h max age. Login is timing-safe against user enumeration.
+- **Rate limiting** on both logins (admin: 5 / 15 min / IP, patient: 10).
+- **Input validation** with Zod on every write; unknown fields are stripped, which blocks mass assignment (e.g. moving an appointment to another patient).
+- **Audit log** (`AuditLog` table) records every login, failed login, create, update, and delete with actor and IP. Shown on the admin dashboard.
+- **Security headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy; `Cache-Control: no-store` on all API responses.
+
+Known limits (marked `ponytail:` in code): rate limiting is in-memory per instance (use Redis/Upstash when running multiple instances), and admin logout doesn't revoke tokens server-side.
+
 ## Deployment to Vercel + Neon PostgreSQL
 
-SQLite uses a local file — it won't persist on Vercel's serverless infrastructure. Switch to PostgreSQL for deployment.
+Vercel builds run `prisma migrate deploy` automatically (see `vercel.json`), so you only need a hosted Postgres database.
 
 ### Step 1 — Create a Neon PostgreSQL database
 
@@ -190,27 +170,7 @@ SQLite uses a local file — it won't persist on Vercel's serverless infrastruct
 2. Create a new project
 3. Copy the **connection string** — it looks like: `postgresql://user:pass@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require`
 
-### Step 2 — Switch the Prisma schema to PostgreSQL
-
-In `prisma/schema.prisma`, change the datasource provider:
-
-```prisma
-datasource db {
-  provider = "postgresql"   # ← change from "sqlite"
-  url      = env("DATABASE_URL")
-}
-```
-
-### Step 3 — Generate migrations against your Neon database
-
-```bash
-# Set DATABASE_URL to your Neon connection string in .env.local, then:
-npx prisma migrate dev --name init
-```
-
-Commit the resulting `prisma/migrations/` folder — Vercel applies it automatically during each build.
-
-### Step 4 — Push to GitHub
+### Step 2 — Push to GitHub
 
 ```bash
 git add .
@@ -218,13 +178,13 @@ git commit -m "switch to postgresql for production"
 git push
 ```
 
-### Step 5 — Connect repo to Vercel
+### Step 3 — Connect repo to Vercel
 
 1. Go to [vercel.com](https://vercel.com) → New Project → Import your GitHub repo
 2. Vercel auto-detects Next.js — no framework changes needed
 3. The `vercel.json` in the repo sets the build command to `npm run vercel-build`, which runs `prisma migrate deploy && next build`
 
-### Step 6 — Set environment variables in Vercel
+### Step 4 — Set environment variables in Vercel
 
 In your Vercel project → Settings → Environment Variables, add:
 
@@ -234,9 +194,9 @@ In your Vercel project → Settings → Environment Variables, add:
 | `NEXTAUTH_SECRET` | Run `openssl rand -hex 32` and paste the output |
 | `NEXTAUTH_URL` | `https://your-app.vercel.app` (your actual Vercel URL) |
 | `ADMIN_PASSWORD` | Password for `/admin` login |
-| `ADMIN_SESSION_SECRET` | Any long random string |
+| `ADMIN_SESSION_SECRET` | `openssl rand -hex 32` (32+ chars required) |
 
-### Step 7 — Deploy and seed
+### Step 5 — Deploy and seed
 
 After the first deployment succeeds:
 
@@ -251,13 +211,14 @@ DATABASE_URL="postgresql://your-neon-connection-string" npm run db:seed
 
 | Script | Description |
 |---|---|
-| `npm run dev` | Start dev server with Turbopack |
-| `npm run build` | `prisma generate` + Next.js production build |
+| `npm run dev` | Dev server (Turbopack) |
+| `npm run build` | `prisma generate` + production build |
 | `npm run start` | Start production server |
-| `npm run db:migrate` | Apply pending migrations (`prisma migrate deploy`) |
+| `npm test` | Unit tests (schedule expansion, session tokens, validation, rate limit) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Seed sample data from the JSON gist |
-
----
 
 ## Data Models
 
@@ -303,14 +264,14 @@ model Prescription {
 
 1. **Login** (`/`) — email + password form; on success, JWT session cookie is set and you're redirected to `/dashboard`
 2. **Dashboard** (`/dashboard`) — time-based greeting, 3 stat cards (appointments this week, refills due in 7 days, total prescriptions), upcoming appointments and refills for the next 7 days, patient info card, quick-link cards to drill-down pages
-3. **Appointments** (`/appointments`) — all recurring appointment occurrences for the next 3 months, grouped by calendar month; each card shows a colored date column, provider name, time, and repeat badge
+3. **Appointments** (`/appointments`) — all recurring appointment occurrences for the next 3 months, grouped by calendar month; **Add to calendar** downloads an `.ics` file (Google / Apple / Outlook)
 4. **Prescriptions** (`/prescriptions`) — one card per medication; each card lists all upcoming refill dates for the next 3 months; "Due Soon" amber badge appears when a refill is within 7 days
 
 ### Admin Dashboard
 
-1. **Login** (`/admin/login`) — password-only form; sets an httpOnly session cookie valid for 7 days
-2. **Patient list** (`/admin`) — stats row (total patients / appointments / prescriptions), searchable patient table with appointment and prescription counts, "New Patient" button
-3. **Patient detail** (`/admin/patients/:id`) — gradient header card with patient stats, pill tabs for Appointments and Prescriptions, full CRUD for both (add, edit, delete)
+1. **Login** (`/admin/login`) — password-only form; sets a signed session cookie valid for 8 hours
+2. **Practice dashboard** (`/admin`) — week-ahead stats, combined visit/refill schedule across all patients, recent audit activity, searchable patient table
+3. **Patient detail** (`/admin/patients/:id`) — gradient header card with patient stats, pill tabs for Appointments and Prescriptions, full CRUD for both, edit or delete the patient
 
 ---
 
@@ -318,5 +279,6 @@ model Prescription {
 
 - **Next.js 16** uses `proxy.ts` instead of `middleware.ts` (the `middleware` file convention is deprecated in this version)
 - **Turbopack** config includes `root: __dirname` to prevent it from scanning parent directories with lockfiles
-- **Prisma enums** in SQLite are stored as strings — the schema uses `enum` syntax which Prisma maps to `VARCHAR` for SQLite compatibility
+- **`prisma.config.ts`** disables Prisma's automatic `.env` loading, so it imports `dotenv/config` itself
+- **Dark mode** — colors use shadcn theme tokens (`bg-card`, `text-muted-foreground`, …); avoid raw `gray-*`/`white` classes in new UI
 - **shadcn/ui v4** (Base UI) has slightly different APIs than the shadcn docs suggest: `Select` uses `null` (not `undefined`) as the controlled-but-empty value; `Button` has no `asChild`

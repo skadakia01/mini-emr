@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { Stethoscope, Lock, Eye, EyeOff, Loader2, Shield } from "lucide-react"
 
 export default function AdminLoginPage() {
@@ -75,36 +76,36 @@ export default function AdminLoginPage() {
       </div>
 
       {/* Right panel */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-white">
+      <div className="flex-1 flex items-center justify-center p-8 bg-card">
         <div className="w-full max-w-sm">
           <div className="lg:hidden flex items-center gap-3 mb-10">
             <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center">
               <Stethoscope className="w-4 h-4 text-white" />
             </div>
-            <span className="font-bold text-gray-900">Mini EMR Admin</span>
+            <span className="font-bold text-foreground">Mini EMR Admin</span>
           </div>
 
           <div className="mb-8">
-            <h1 className="text-2xl font-bold text-gray-900 mb-1">Admin sign in</h1>
-            <p className="text-gray-400 text-sm">Enter your admin password to access the dashboard</p>
+            <h1 className="text-2xl font-bold text-foreground mb-1">Admin sign in</h1>
+            <p className="text-muted-foreground text-sm">Enter your admin password to access the dashboard</p>
           </div>
 
           {error && (
-            <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3">
+            <div className="mb-5 p-3.5 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-100 dark:border-red-500/30 flex items-center gap-3">
               <div className="w-5 h-5 bg-red-500 rounded-full flex items-center justify-center flex-shrink-0">
                 <span className="text-white text-xs font-bold">!</span>
               </div>
-              <p className="text-red-700 text-sm">{error}</p>
+              <p className="text-red-700 dark:text-red-300 text-sm">{error}</p>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
+              <label className="block text-sm font-semibold text-foreground/80 mb-2">
                 Admin Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <input
                   type={showPass ? "text" : "password"}
                   value={password}
@@ -112,12 +113,12 @@ export default function AdminLoginPage() {
                   placeholder="Enter admin password"
                   required
                   autoFocus
-                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm transition-all bg-gray-50 focus:bg-white"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm transition-all bg-muted focus:bg-card"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground/70 transition-colors"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -140,12 +141,12 @@ export default function AdminLoginPage() {
             </button>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-gray-100 text-center">
-            <p className="text-xs text-gray-400">
+          <div className="mt-8 pt-6 border-t border-border text-center">
+            <p className="text-xs text-muted-foreground">
               For patient access,{" "}
-              <a href="/" className="text-indigo-600 hover:text-indigo-700 font-semibold transition-colors">
+              <Link href="/" className="text-indigo-600 hover:text-indigo-700 font-semibold transition-colors">
                 go to the patient portal
-              </a>
+              </Link>
             </p>
           </div>
         </div>

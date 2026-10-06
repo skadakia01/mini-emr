@@ -2,9 +2,12 @@ import { NextAuthOptions } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { audit, rateLimit } from "@/lib/api"
+
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12)
 
 export const authOptions: NextAuthOptions = {
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 60 * 60 * 8 }, // 8h — PHI shouldn't sit behind a 30-day token
   providers: [
     CredentialsProvider({
       name: "Credentials",
@@ -12,22 +15,20 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null
+        const email = credentials.email.trim().toLowerCase()
+        const ip = String(req?.headers?.["x-forwarded-for"] ?? "unknown").split(",")[0].trim()
+        if (!rateLimit(`patient-login:${ip}`, 10)) throw new Error("Too many attempts. Try again in 15 minutes.")
 
-        let patient
-        try {
-          patient = await prisma.patient.findUnique({
-            where: { email: credentials.email },
-          })
-        } catch (e) {
-          console.error("[auth] DB error:", e)
+        const patient = await prisma.patient.findUnique({ where: { email } })
+        // Compare against a dummy hash when the user doesn't exist so timing doesn't reveal valid emails.
+        const ok = await bcrypt.compare(credentials.password, patient?.password ?? DUMMY_HASH)
+        if (!patient || !ok) {
+          await audit("anonymous", "LOGIN_FAILED", "PatientSession", patient?.id)
           return null
         }
-        if (!patient) return null
-
-        const passwordMatch = await bcrypt.compare(credentials.password, patient.password)
-        if (!passwordMatch) return null
+        await audit(`patient:${patient.id}`, "LOGIN", "PatientSession", patient.id)
 
         return {
           id: String(patient.id),
@@ -42,8 +43,8 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
-        token.firstName = (user as any).firstName
-        token.lastName = (user as any).lastName
+        token.firstName = user.firstName
+        token.lastName = user.lastName
       }
       return token
     },

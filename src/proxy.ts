@@ -1,27 +1,19 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
+import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/admin-session"
 
+// Optimistic redirects only. Real authorization happens in each route handler / page.
 const PORTAL_ROUTES = ["/dashboard", "/appointments", "/prescriptions"]
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
 
-  // Portal: require patient session
   if (PORTAL_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
-    const token = await getToken({ req })
-    if (!token) {
-      return NextResponse.redirect(new URL("/", req.url))
-    }
+    if (!(await getToken({ req }))) return NextResponse.redirect(new URL("/", req.url))
   }
 
-  // Admin: require admin session cookie (skip /admin/login and /api/admin/*)
-  if (
-    pathname.startsWith("/admin") &&
-    !pathname.startsWith("/admin/login") &&
-    !pathname.startsWith("/api/admin")
-  ) {
-    const adminSession = req.cookies.get("admin_session")?.value
-    if (!adminSession || adminSession !== process.env.ADMIN_SESSION_SECRET) {
+  if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/login")) {
+    if (!verifyAdminToken(req.cookies.get(ADMIN_COOKIE)?.value)) {
       return NextResponse.redirect(new URL("/admin/login", req.url))
     }
   }

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import ThemeToggle from "@/components/shared/ThemeToggle"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
 import { Heart, LayoutDashboard, Calendar, Pill, LogOut } from "lucide-react"
@@ -22,7 +23,7 @@ export default function PortalNav({
   const initials = `${firstName[0]}${lastName[0]}`.toUpperCase()
 
   return (
-    <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm">
+    <header className="bg-card border-b border-border sticky top-0 z-50 shadow-sm">
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
@@ -30,7 +31,7 @@ export default function PortalNav({
             <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
               <Heart className="w-4 h-4 text-white" fill="currentColor" />
             </div>
-            <span className="font-bold text-gray-900 text-sm hidden sm:block">Mini EMR</span>
+            <span className="font-bold text-foreground text-sm hidden sm:block">Mini EMR</span>
           </Link>
 
           {/* Nav links */}
@@ -43,8 +44,8 @@ export default function PortalNav({
                   href={href}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     active
-                      ? "bg-blue-50 text-blue-700"
-                      : "text-gray-500 hover:text-gray-900 hover:bg-gray-50"
+                      ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
                   }`}
                 >
                   <Icon className="w-4 h-4 flex-shrink-0" />
@@ -60,13 +61,14 @@ export default function PortalNav({
               <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center flex-shrink-0">
                 <span className="text-white text-xs font-bold">{initials}</span>
               </div>
-              <span className="text-sm font-medium text-gray-700 hidden md:block">
+              <span className="text-sm font-medium text-foreground/80 hidden md:block">
                 {firstName} {lastName}
               </span>
             </div>
+            <ThemeToggle />
             <button
               onClick={() => signOut({ callbackUrl: "/" })}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-sm text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15 rounded-lg transition-colors"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:block">Sign out</span>

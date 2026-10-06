@@ -48,6 +48,8 @@ model Appointment {
   updatedAt      DateTime       @updatedAt
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
 }
 
 model Prescription {
@@ -62,4 +64,19 @@ model Prescription {
   updatedAt      DateTime       @updatedAt
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+// Append-only trail of who changed what (HIPAA expects one for PHI).
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  actor     String // "admin" | "patient:<id>" | "anonymous"
+  action    String // CREATE | UPDATE | DELETE | LOGIN | LOGIN_FAILED
+  entity    String // Patient | Appointment | Prescription | Session
+  entityId  Int?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

@@ -1,46 +1,32 @@
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { audit, parseBody, parseId, requireAdmin } from "@/lib/api"
+import { prescriptionCreateSchema } from "@/lib/validation"
 
 export async function GET(request: NextRequest) {
-  try {
-    const patientId = request.nextUrl.searchParams.get("patientId")
-    if (!patientId) {
-      return Response.json({ error: "patientId query param is required" }, { status: 400 })
-    }
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const patientId = parseId(request.nextUrl.searchParams.get("patientId") ?? "")
+  if (!patientId) return Response.json({ error: "patientId query param is required" }, { status: 400 })
 
-    const prescriptions = await prisma.prescription.findMany({
-      where: { patientId: Number(patientId) },
-      orderBy: { refillDate: "asc" },
-    })
-
-    return Response.json({ data: prescriptions })
-  } catch {
-    return Response.json({ error: "Failed to fetch prescriptions" }, { status: 500 })
-  }
+  const prescriptions = await prisma.prescription.findMany({ where: { patientId }, orderBy: { refillDate: "asc" } })
+  return Response.json({ data: prescriptions })
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const { data, error } = await parseBody(request, prescriptionCreateSchema)
+  if (error) return error
+
   try {
-    const body = await request.json()
-    const { patientId, medicationName, dosage, quantity, refillDate, refillSchedule } = body
-
-    if (!patientId || !medicationName || !dosage || !quantity || !refillDate) {
-      return Response.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    const prescription = await prisma.prescription.create({
-      data: {
-        patientId: Number(patientId),
-        medicationName,
-        dosage,
-        quantity: Number(quantity),
-        refillDate: new Date(refillDate),
-        refillSchedule: refillSchedule ?? "NONE",
-      },
-    })
-
+    const prescription = await prisma.prescription.create({ data })
+    await audit("admin", "CREATE", "Prescription", prescription.id)
     return Response.json({ data: prescription }, { status: 201 })
-  } catch {
-    return Response.json({ error: "Failed to create prescription" }, { status: 500 })
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2003") {
+      return Response.json({ error: "Patient not found" }, { status: 404 })
+    }
+    throw e
   }
 }

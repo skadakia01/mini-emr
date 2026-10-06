@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import ThemeToggle from "@/components/shared/ThemeToggle"
 import { useRouter } from "next/navigation"
 import {
   Dialog,
@@ -24,15 +25,15 @@ export default function AdminNav() {
 
   return (
     <>
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm">
+      <header className="bg-card border-b border-border sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link href="/admin" className="flex items-center gap-2.5">
             <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
               <Stethoscope className="w-4 h-4 text-white" />
             </div>
             <div>
-              <span className="font-bold text-gray-900 text-sm">Mini EMR</span>
-              <span className="ml-2 text-xs bg-indigo-100 text-indigo-700 font-semibold px-1.5 py-0.5 rounded">Admin</span>
+              <span className="font-bold text-foreground text-sm">Mini EMR</span>
+              <span className="ml-2 text-xs bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold px-1.5 py-0.5 rounded">Admin</span>
             </div>
           </Link>
 
@@ -44,9 +45,10 @@ export default function AdminNav() {
               <Plus className="w-4 h-4" />
               New Patient
             </button>
+            <ThemeToggle />
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-2 text-gray-500 hover:text-red-600 hover:bg-red-50 text-sm font-medium px-3 py-2 rounded-lg transition-colors border border-gray-200"
+              className="inline-flex items-center gap-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15 text-sm font-medium px-3 py-2 rounded-lg transition-colors border border-border"
             >
               <LogOut className="w-4 h-4" />
               Sign out

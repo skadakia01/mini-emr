@@ -64,14 +64,14 @@ export default function PatientTable({ patients }: { patients: Patient[] }) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16 text-gray-500">
+        <div className="text-center py-16 text-muted-foreground">
           {search ? "No patients match your search." : "No patients yet."}
         </div>
       ) : (
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <div className="bg-card rounded-lg border border-border overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-gray-50">
+              <TableRow className="bg-muted">
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Date of Birth</TableHead>
@@ -83,13 +83,13 @@ export default function PatientTable({ patients }: { patients: Patient[] }) {
             </TableHeader>
             <TableBody>
               {filtered.map((p) => (
-                <TableRow key={p.id} className="hover:bg-gray-50 transition-colors">
+                <TableRow key={p.id} className="hover:bg-muted transition-colors">
                   <TableCell className="font-medium">
                     {p.firstName} {p.lastName}
                   </TableCell>
-                  <TableCell className="text-gray-600">{p.email}</TableCell>
-                  <TableCell className="text-gray-600">{formatDate(p.dateOfBirth)}</TableCell>
-                  <TableCell className="text-gray-600">{p.phone ?? "—"}</TableCell>
+                  <TableCell className="text-foreground/70">{p.email}</TableCell>
+                  <TableCell className="text-foreground/70">{formatDate(p.dateOfBirth)}</TableCell>
+                  <TableCell className="text-foreground/70">{p.phone ?? "—"}</TableCell>
                   <TableCell className="text-center">{p._count.appointments}</TableCell>
                   <TableCell className="text-center">{p._count.prescriptions}</TableCell>
                   <TableCell className="text-right">

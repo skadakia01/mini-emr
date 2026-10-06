@@ -43,9 +43,10 @@ export default function LoginForm() {
       password: values.password,
     })
     if (result?.error) {
-      setAuthError("Invalid email or password")
+      setAuthError(result.error === "CredentialsSignin" ? "Invalid email or password" : result.error)
     } else {
-      router.push("/dashboard")
+      router.replace("/dashboard")
+      router.refresh() // re-render the shared (portal) layout so the nav picks up the new session
     }
   }
 
@@ -85,31 +86,31 @@ export default function LoginForm() {
       </div>
 
       {/* Right panel */}
-      <div className="flex-1 flex flex-col justify-center items-center px-6 py-12 bg-white">
+      <div className="flex-1 flex flex-col justify-center items-center px-6 py-12 bg-card">
         <div className="w-full max-w-sm">
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2 mb-8">
             <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
               <Heart className="w-4 h-4 text-white" fill="currentColor" />
             </div>
-            <span className="text-gray-900 text-lg font-bold">Mini EMR</span>
+            <span className="text-foreground text-lg font-bold">Mini EMR</span>
           </div>
 
           <div className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900">Sign in</h2>
-            <p className="text-gray-500 mt-1 text-sm">Access your patient portal</p>
+            <h2 className="text-2xl font-bold text-foreground">Sign in</h2>
+            <p className="text-muted-foreground mt-1 text-sm">Access your patient portal</p>
           </div>
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
               <FormField control={form.control} name="email" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-gray-700 font-medium">Email address</FormLabel>
+                  <FormLabel className="text-foreground/80 font-medium">Email address</FormLabel>
                   <FormControl>
                     <Input
                       type="email"
                       placeholder="you@example.com"
-                      className="h-11 border-gray-200 focus:border-blue-500 focus:ring-blue-500/20"
+                      className="h-11 border-border focus:border-blue-500 focus:ring-blue-500/20"
                       {...field}
                     />
                   </FormControl>
@@ -119,12 +120,12 @@ export default function LoginForm() {
 
               <FormField control={form.control} name="password" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-gray-700 font-medium">Password</FormLabel>
+                  <FormLabel className="text-foreground/80 font-medium">Password</FormLabel>
                   <FormControl>
                     <Input
                       type="password"
                       placeholder="••••••••"
-                      className="h-11 border-gray-200 focus:border-blue-500 focus:ring-blue-500/20"
+                      className="h-11 border-border focus:border-blue-500 focus:ring-blue-500/20"
                       {...field}
                     />
                   </FormControl>
@@ -133,8 +134,8 @@ export default function LoginForm() {
               )} />
 
               {authError && (
-                <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-                  <p className="text-sm text-red-700 font-medium">{authError}</p>
+                <div className="bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 rounded-lg px-4 py-3">
+                  <p className="text-sm text-red-700 dark:text-red-300 font-medium">{authError}</p>
                 </div>
               )}
 
@@ -152,8 +153,8 @@ export default function LoginForm() {
             </form>
           </Form>
 
-          <div className="mt-8 pt-6 border-t border-gray-100">
-            <p className="text-center text-xs text-gray-400">
+          <div className="mt-8 pt-6 border-t border-border">
+            <p className="text-center text-xs text-muted-foreground">
               Staff?{" "}
               <Link href="/admin" className="text-blue-600 hover:text-blue-700 font-medium">
                 Go to Admin Dashboard →

@@ -1,45 +1,32 @@
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { audit, parseBody, parseId, requireAdmin } from "@/lib/api"
+import { appointmentCreateSchema } from "@/lib/validation"
 
 export async function GET(request: NextRequest) {
-  try {
-    const patientId = request.nextUrl.searchParams.get("patientId")
-    if (!patientId) {
-      return Response.json({ error: "patientId query param is required" }, { status: 400 })
-    }
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const patientId = parseId(request.nextUrl.searchParams.get("patientId") ?? "")
+  if (!patientId) return Response.json({ error: "patientId query param is required" }, { status: 400 })
 
-    const appointments = await prisma.appointment.findMany({
-      where: { patientId: Number(patientId) },
-      orderBy: { dateTime: "asc" },
-    })
-
-    return Response.json({ data: appointments })
-  } catch {
-    return Response.json({ error: "Failed to fetch appointments" }, { status: 500 })
-  }
+  const appointments = await prisma.appointment.findMany({ where: { patientId }, orderBy: { dateTime: "asc" } })
+  return Response.json({ data: appointments })
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const { data, error } = await parseBody(request, appointmentCreateSchema)
+  if (error) return error
+
   try {
-    const body = await request.json()
-    const { patientId, providerName, dateTime, repeatSchedule, endDate } = body
-
-    if (!patientId || !providerName || !dateTime) {
-      return Response.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    const appointment = await prisma.appointment.create({
-      data: {
-        patientId: Number(patientId),
-        providerName,
-        dateTime: new Date(dateTime),
-        repeatSchedule: repeatSchedule ?? "NONE",
-        endDate: endDate ? new Date(endDate) : null,
-      },
-    })
-
+    const appointment = await prisma.appointment.create({ data })
+    await audit("admin", "CREATE", "Appointment", appointment.id)
     return Response.json({ data: appointment }, { status: 201 })
-  } catch {
-    return Response.json({ error: "Failed to create appointment" }, { status: 500 })
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2003") {
+      return Response.json({ error: "Patient not found" }, { status: 404 })
+    }
+    throw e
   }
 }

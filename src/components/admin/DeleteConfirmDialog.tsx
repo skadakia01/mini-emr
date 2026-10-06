@@ -43,7 +43,7 @@ export default function DeleteConfirmDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-gray-600">{description}</p>
+        <p className="text-sm text-foreground/70">{description}</p>
         <DialogFooter showCloseButton={false}>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancel

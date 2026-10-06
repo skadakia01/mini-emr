@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useForm, Controller } from "react-hook-form"
+import { useForm, Controller, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { toast } from "sonner"
@@ -68,7 +68,7 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
     },
   })
 
-  const repeatSchedule = form.watch("repeatSchedule")
+  const repeatSchedule = useWatch({ control: form.control, name: "repeatSchedule" })
 
   async function onSubmit(values: FormValues) {
     try {
@@ -148,7 +148,7 @@ export default function AppointmentForm({ patientId, appointment, onSuccess }: P
         {repeatSchedule !== "NONE" && (
           <FormField control={form.control} name="endDate" render={({ field }) => (
             <FormItem>
-              <FormLabel>End Date <span className="text-gray-400 font-normal">(optional)</span></FormLabel>
+              <FormLabel>End Date <span className="text-muted-foreground font-normal">(optional)</span></FormLabel>
               <FormControl><Input type="date" {...field} /></FormControl>
               <FormMessage />
             </FormItem>

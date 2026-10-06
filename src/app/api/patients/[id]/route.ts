@@ -1,74 +1,61 @@
 import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { audit, parseBody, parseId, patientSelect, requireAdmin } from "@/lib/api"
+import { patientUpdateSchema } from "@/lib/validation"
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type Ctx = { params: Promise<{ id: string }> }
+const notFound = () => Response.json({ error: "Patient not found" }, { status: 404 })
+const code = (e: unknown) => (e as { code?: string })?.code
+
+export async function GET(_req: NextRequest, { params }: Ctx) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const id = parseId((await params).id)
+  if (!id) return notFound()
+
+  const patient = await prisma.patient.findUnique({
+    where: { id },
+    select: { ...patientSelect, appointments: true, prescriptions: true },
+  })
+  return patient ? Response.json({ data: patient }) : notFound()
+}
+
+export async function PUT(request: NextRequest, { params }: Ctx) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const id = parseId((await params).id)
+  if (!id) return notFound()
+  const { data, error } = await parseBody(request, patientUpdateSchema)
+  if (error) return error
+
   try {
-    const { id } = await params
-    const patient = await prisma.patient.findUnique({
-      where: { id: Number(id) },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        dateOfBirth: true,
-        phone: true,
-        address: true,
-        createdAt: true,
-        updatedAt: true,
-        appointments: true,
-        prescriptions: true,
-      },
+    const patient = await prisma.patient.update({
+      where: { id },
+      data: { ...data, password: data.password ? await bcrypt.hash(data.password, 12) : undefined },
+      select: patientSelect,
     })
-
-    if (!patient) {
-      return Response.json({ error: "Patient not found" }, { status: 404 })
-    }
-
+    await audit("admin", "UPDATE", "Patient", id)
     return Response.json({ data: patient })
-  } catch {
-    return Response.json({ error: "Failed to fetch patient" }, { status: 500 })
+  } catch (e) {
+    if (code(e) === "P2025") return notFound()
+    if (code(e) === "P2002") return Response.json({ error: "Email already exists" }, { status: 409 })
+    throw e
   }
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_req: NextRequest, { params }: Ctx) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const id = parseId((await params).id)
+  if (!id) return notFound()
+
   try {
-    const { id } = await params
-    const body = await request.json()
-    const { password, dateOfBirth, ...rest } = body
-
-    const updateData: Record<string, any> = { ...rest }
-    if (password) updateData.password = await bcrypt.hash(password, 12)
-    if (dateOfBirth) updateData.dateOfBirth = new Date(dateOfBirth)
-
-    const patient = await prisma.patient.update({
-      where: { id: Number(id) },
-      data: updateData,
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        dateOfBirth: true,
-        phone: true,
-        address: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    })
-
-    return Response.json({ data: patient })
-  } catch (e: any) {
-    if (e?.code === "P2025") {
-      return Response.json({ error: "Patient not found" }, { status: 404 })
-    }
-    return Response.json({ error: "Failed to update patient" }, { status: 500 })
+    await prisma.patient.delete({ where: { id } })
+    await audit("admin", "DELETE", "Patient", id)
+    return Response.json({ data: { deleted: true } })
+  } catch (e) {
+    if (code(e) === "P2025") return notFound()
+    throw e
   }
 }

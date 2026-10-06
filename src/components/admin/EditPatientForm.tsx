@@ -20,7 +20,7 @@ const schema = z.object({
   firstName: z.string().min(1, "Required"),
   lastName: z.string().min(1, "Required"),
   email: z.string().email("Invalid email"),
-  password: z.string().optional(),
+  password: z.string().refine((v) => !v || v.length >= 8, "At least 8 characters").optional(),
   dateOfBirth: z.string().optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
@@ -120,7 +120,7 @@ export default function EditPatientForm({
         )} />
         <FormField control={form.control} name="password" render={({ field }) => (
           <FormItem>
-            <FormLabel>New Password <span className="text-gray-400 font-normal">(leave blank to keep current)</span></FormLabel>
+            <FormLabel>New Password <span className="text-muted-foreground font-normal">(leave blank to keep current)</span></FormLabel>
             <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
             <FormMessage />
           </FormItem>

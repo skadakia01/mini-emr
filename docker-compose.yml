@@ -1,0 +1,12 @@
+# Local Postgres: `docker compose up -d`, then use
+# DATABASE_URL="postgresql://postgres:postgres@localhost:5432/mini_emr"
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mini_emr
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useForm, Controller } from "react-hook-form"
+import { useForm, Controller, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { toast } from "sonner"
@@ -66,7 +66,7 @@ export default function PrescriptionForm({ patientId, prescription, onSuccess }:
     },
   })
 
-  const selectedMed = form.watch("medicationName")
+  const selectedMed = useWatch({ control: form.control, name: "medicationName" })
   const availableDosages =
     medications.find((m) => m.name === selectedMed)?.dosages ?? medications[0]?.dosages ?? []
 

@@ -3,9 +3,10 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { requirePatientSession, getPatientFromSession } from "@/lib/auth-guard"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { Calendar, Pill, ArrowRight, Clock, User, Mail, Phone, Cake, AlertCircle } from "lucide-react"
+import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle } from "lucide-react"
 
 export const dynamic = "force-dynamic"
+export const metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
   await requirePatientSession()
@@ -31,81 +32,81 @@ export default async function DashboardPage() {
             {format(now, "EEEE, MMMM d, yyyy")}
           </p>
           <h1 className="text-2xl font-bold">{greeting}, {patient.firstName}!</h1>
-          <p className="text-blue-100 text-sm mt-1">Here's your health overview for the week.</p>
+          <p className="text-blue-100 text-sm mt-1">Here&apos;s your health overview for the week.</p>
         </div>
       </div>
 
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
+        <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">This Week</span>
-            <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">This Week</span>
+            <div className="w-8 h-8 bg-blue-50 dark:bg-blue-500/15 rounded-lg flex items-center justify-center">
               <Calendar className="w-4 h-4 text-blue-600" />
             </div>
           </div>
-          <p className="text-3xl font-bold text-gray-900">{upcomingAppts.length}</p>
-          <p className="text-sm text-gray-500 mt-0.5">appointment{upcomingAppts.length !== 1 ? "s" : ""}</p>
+          <p className="text-3xl font-bold text-foreground">{upcomingAppts.length}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">appointment{upcomingAppts.length !== 1 ? "s" : ""}</p>
         </div>
 
-        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
+        <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Refills Due</span>
-            <div className="w-8 h-8 bg-amber-50 rounded-lg flex items-center justify-center">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Refills Due</span>
+            <div className="w-8 h-8 bg-amber-50 dark:bg-amber-500/15 rounded-lg flex items-center justify-center">
               <Pill className="w-4 h-4 text-amber-600" />
             </div>
           </div>
-          <p className="text-3xl font-bold text-gray-900">{upcomingRxs.length}</p>
-          <p className="text-sm text-gray-500 mt-0.5">this week</p>
+          <p className="text-3xl font-bold text-foreground">{upcomingRxs.length}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">this week</p>
         </div>
 
-        <div className="col-span-2 sm:col-span-1 bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
+        <div className="col-span-2 sm:col-span-1 bg-card rounded-xl border border-border p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Total Rx</span>
-            <div className="w-8 h-8 bg-green-50 rounded-lg flex items-center justify-center">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Total Rx</span>
+            <div className="w-8 h-8 bg-green-50 dark:bg-green-500/15 rounded-lg flex items-center justify-center">
               <AlertCircle className="w-4 h-4 text-green-600" />
             </div>
           </div>
-          <p className="text-3xl font-bold text-gray-900">{patient.prescriptions.length}</p>
-          <p className="text-sm text-gray-500 mt-0.5">active prescription{patient.prescriptions.length !== 1 ? "s" : ""}</p>
+          <p className="text-3xl font-bold text-foreground">{patient.prescriptions.length}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">active prescription{patient.prescriptions.length !== 1 ? "s" : ""}</p>
         </div>
       </div>
 
       {/* Upcoming this week */}
       <section>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-gray-900">Upcoming This Week</h2>
+          <h2 className="text-base font-semibold text-foreground">Upcoming This Week</h2>
           <Link href="/appointments" className="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
             View all <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
 
         {upcomingAppts.length === 0 && upcomingRxs.length === 0 ? (
-          <div className="bg-white border border-gray-100 rounded-xl p-8 text-center shadow-sm">
-            <div className="w-12 h-12 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-3">
-              <Calendar className="w-5 h-5 text-gray-400" />
+          <div className="bg-card border border-border rounded-xl p-8 text-center shadow-sm">
+            <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mx-auto mb-3">
+              <Calendar className="w-5 h-5 text-muted-foreground" />
             </div>
-            <p className="text-gray-500 text-sm font-medium">All clear this week</p>
-            <p className="text-gray-400 text-xs mt-1">No appointments or refills due in the next 7 days.</p>
+            <p className="text-muted-foreground text-sm font-medium">All clear this week</p>
+            <p className="text-muted-foreground text-xs mt-1">No appointments or refills due in the next 7 days.</p>
           </div>
         ) : (
           <div className="space-y-3">
             {upcomingAppts.map(({ appointment, occurrenceDate }) => (
               <div
                 key={`appt-${appointment.id}-${occurrenceDate.getTime()}`}
-                className="bg-white border border-gray-100 rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow"
+                className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 bg-blue-100 dark:bg-blue-500/20 rounded-xl flex items-center justify-center flex-shrink-0">
                   <Calendar className="w-5 h-5 text-blue-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-gray-900 text-sm">{appointment.providerName}</p>
-                  <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
+                  <p className="font-semibold text-foreground text-sm">{appointment.providerName}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                     <Clock className="w-3 h-3" />
                     {format(occurrenceDate, "EEEE, MMM d")} at {format(occurrenceDate, "h:mm a")}
                   </p>
                 </div>
-                <span className="text-xs bg-blue-50 text-blue-700 font-medium px-2.5 py-1 rounded-full flex-shrink-0">
+                <span className="text-xs bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium px-2.5 py-1 rounded-full flex-shrink-0">
                   Appointment
                 </span>
               </div>
@@ -114,21 +115,21 @@ export default async function DashboardPage() {
             {upcomingRxs.map(({ prescription, refillDate }) => (
               <div
                 key={`rx-${prescription.id}-${refillDate.getTime()}`}
-                className="bg-white border border-amber-100 rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow"
+                className="bg-card border border-amber-100 dark:border-amber-500/30 rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 bg-amber-100 dark:bg-amber-500/20 rounded-xl flex items-center justify-center flex-shrink-0">
                   <Pill className="w-5 h-5 text-amber-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-gray-900 text-sm">
-                    {prescription.medicationName} <span className="text-gray-400 font-normal">{prescription.dosage}</span>
+                  <p className="font-semibold text-foreground text-sm">
+                    {prescription.medicationName} <span className="text-muted-foreground font-normal">{prescription.dosage}</span>
                   </p>
-                  <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
+                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                     <Clock className="w-3 h-3" />
                     Refill due {format(refillDate, "EEEE, MMM d")}
                   </p>
                 </div>
-                <span className="text-xs bg-amber-50 text-amber-700 font-medium px-2.5 py-1 rounded-full flex-shrink-0">
+                <span className="text-xs bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium px-2.5 py-1 rounded-full flex-shrink-0">
                   Refill Due
                 </span>
               </div>
@@ -141,7 +142,7 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
         {/* Patient info */}
-        <div className="bg-white border border-gray-100 rounded-xl p-6 shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-5">
             <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
               <span className="text-white text-sm font-bold">
@@ -149,25 +150,25 @@ export default async function DashboardPage() {
               </span>
             </div>
             <div>
-              <p className="font-semibold text-gray-900">{patient.firstName} {patient.lastName}</p>
-              <p className="text-xs text-gray-400">Patient</p>
+              <p className="font-semibold text-foreground">{patient.firstName} {patient.lastName}</p>
+              <p className="text-xs text-muted-foreground">Patient</p>
             </div>
           </div>
           <div className="space-y-3">
             <div className="flex items-center gap-3 text-sm">
-              <Mail className="w-4 h-4 text-gray-300 flex-shrink-0" />
-              <span className="text-gray-600 truncate">{patient.email}</span>
+              <Mail className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
+              <span className="text-foreground/70 truncate">{patient.email}</span>
             </div>
             {patient.phone && (
               <div className="flex items-center gap-3 text-sm">
-                <Phone className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                <span className="text-gray-600">{patient.phone}</span>
+                <Phone className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
+                <span className="text-foreground/70">{patient.phone}</span>
               </div>
             )}
             {patient.dateOfBirth && (
               <div className="flex items-center gap-3 text-sm">
-                <Cake className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                <span className="text-gray-600">{format(new Date(patient.dateOfBirth), "MMM d, yyyy")}</span>
+                <Cake className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
+                <span className="text-foreground/70">{format(new Date(patient.dateOfBirth), "MMM d, yyyy")}</span>
               </div>
             )}
           </div>
@@ -176,28 +177,28 @@ export default async function DashboardPage() {
         {/* Quick links */}
         <div className="space-y-3">
           <Link href="/appointments">
-            <div className="bg-white border border-gray-100 rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-blue-200 hover:shadow-md transition-all group cursor-pointer">
-              <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center group-hover:bg-blue-100 transition-colors">
+            <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-blue-200 dark:hover:border-blue-500/30 hover:shadow-md transition-all group cursor-pointer">
+              <div className="w-10 h-10 bg-blue-50 dark:bg-blue-500/15 rounded-xl flex items-center justify-center group-hover:bg-blue-100 dark:group-hover:bg-blue-500/20 transition-colors">
                 <Calendar className="w-5 h-5 text-blue-600" />
               </div>
               <div className="flex-1">
-                <p className="font-semibold text-gray-900 text-sm">All Appointments</p>
-                <p className="text-xs text-gray-400 mt-0.5">3-month schedule</p>
+                <p className="font-semibold text-foreground text-sm">All Appointments</p>
+                <p className="text-xs text-muted-foreground mt-0.5">3-month schedule</p>
               </div>
-              <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-blue-500 transition-colors" />
+              <ArrowRight className="w-4 h-4 text-muted-foreground/60 group-hover:text-blue-500 transition-colors" />
             </div>
           </Link>
 
           <Link href="/prescriptions">
-            <div className="bg-white border border-gray-100 rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-amber-200 hover:shadow-md transition-all group cursor-pointer">
-              <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center group-hover:bg-amber-100 transition-colors">
+            <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-4 shadow-sm hover:border-amber-200 dark:hover:border-amber-500/30 hover:shadow-md transition-all group cursor-pointer">
+              <div className="w-10 h-10 bg-amber-50 dark:bg-amber-500/15 rounded-xl flex items-center justify-center group-hover:bg-amber-100 dark:group-hover:bg-amber-500/20 transition-colors">
                 <Pill className="w-5 h-5 text-amber-600" />
               </div>
               <div className="flex-1">
-                <p className="font-semibold text-gray-900 text-sm">Prescriptions</p>
-                <p className="text-xs text-gray-400 mt-0.5">Upcoming refills</p>
+                <p className="font-semibold text-foreground text-sm">Prescriptions</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Upcoming refills</p>
               </div>
-              <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-amber-500 transition-colors" />
+              <ArrowRight className="w-4 h-4 text-muted-foreground/60 group-hover:text-amber-500 transition-colors" />
             </div>
           </Link>
         </div>

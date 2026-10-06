@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { prisma } from "@/lib/prisma"
+import { requireAdminPage } from "@/lib/admin-session"
 import PatientDetailClient from "@/components/admin/PatientDetailClient"
 
 export const dynamic = "force-dynamic"
@@ -10,6 +11,7 @@ export default async function PatientDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requireAdminPage()
   const { id } = await params
   const patient = await prisma.patient.findUnique({
     where: { id: Number(id) },
@@ -36,7 +38,7 @@ export default async function PatientDetailPage({
     <div>
       <Link
         href="/admin"
-        className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-6"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground/80 mb-6"
       >
         ← Back to Patients
       </Link>

@@ -20,7 +20,7 @@ const schema = z.object({
   firstName: z.string().min(1, "Required"),
   lastName: z.string().min(1, "Required"),
   email: z.string().email("Invalid email"),
-  password: z.string().min(1, "Required"),
+  password: z.string().min(8, "At least 8 characters"),
   dateOfBirth: z.string().min(1, "Required"),
   phone: z.string().min(1, "Required"),
   address: z.string().optional(),
@@ -115,7 +115,7 @@ export default function NewPatientForm({ onSuccess }: { onSuccess: () => void })
         </div>
         <FormField control={form.control} name="address" render={({ field }) => (
           <FormItem>
-            <FormLabel>Address <span className="text-gray-400 font-normal">(optional)</span></FormLabel>
+            <FormLabel>Address <span className="text-muted-foreground font-normal">(optional)</span></FormLabel>
             <FormControl><Input {...field} /></FormControl>
             <FormMessage />
           </FormItem>
