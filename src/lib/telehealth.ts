@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto"
 import { addMinutes, subMinutes } from "date-fns"
 
 export const JOIN_EARLY_MIN = 15
@@ -21,12 +22,23 @@ export function canJoinNow(occurrenceAt: Date, durationMinutes: number, now = ne
   return now >= opens && now <= closes
 }
 
-// STUN works for most networks. ponytail: without TURN, ~10–20% of calls behind strict/symmetric NAT
-// won't connect; set TURN_URL/USERNAME/CREDENTIAL (e.g. coturn or a managed TURN) to cover them.
-export function iceServers(): RTCIceServer[] {
+export const TURN_CREDENTIAL_TTL_SEC = 4 * 60 * 60
+
+/**
+ * ICE servers for one call. With TURN_SECRET + TURN_URLS (coturn `use-auth-secret`), issues short-lived
+ * credentials per the TURN REST scheme: username "<expiry>:<tag>", password base64(HMAC-SHA1(secret, username)).
+ * Credentials expire, so leaking one doesn't give anyone a free relay. Static TURN_USERNAME/CREDENTIAL still work.
+ */
+export function iceServers(tag = "visit", now = Date.now()): RTCIceServer[] {
   const servers: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }]
-  if (process.env.TURN_URL) {
-    servers.push({ urls: process.env.TURN_URL, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL })
+  const urls = (process.env.TURN_URLS ?? process.env.TURN_URL ?? "").split(",").map((u) => u.trim()).filter(Boolean)
+  if (!urls.length) return servers
+  if (process.env.TURN_SECRET) {
+    const username = `${Math.floor(now / 1000) + TURN_CREDENTIAL_TTL_SEC}:${tag.replace(/[^a-zA-Z0-9-]/g, "")}`
+    const credential = createHmac("sha1", process.env.TURN_SECRET).update(username).digest("base64")
+    servers.push({ urls, username, credential })
+  } else if (process.env.TURN_USERNAME) {
+    servers.push({ urls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL })
   }
   return servers
 }

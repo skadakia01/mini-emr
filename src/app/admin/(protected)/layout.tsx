@@ -21,6 +21,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ...(can(staff.role, "location:manage") ? [{ href: "/admin/locations", label: "Locations", icon: "locations" as const }] : []),
     ...(can(staff.role, "staff:manage") ? [{ href: "/admin/staff", label: "Staff", icon: "staff" as const }] : []),
     ...(can(staff.role, "audit:read") ? [{ href: "/admin/audit", label: "Audit log", icon: "audit" as const }] : []),
+    ...(can(staff.role, "backup:manage") ? [{ href: "/admin/backups", label: "Backups", icon: "backups" as const }] : []),
+    ...(can(staff.role, "settings:manage") ? [{ href: "/admin/settings", label: "Settings", icon: "settings" as const }] : []),
     ...(can(staff.role, "waitlist:read") ? [{ href: "/admin/waitlist", label: "Waitlist", icon: "waitlist" as const }] : []),
   ]
 

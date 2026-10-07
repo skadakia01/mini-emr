@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { requireStaffPage } from "@/lib/staff-session"
 import { AGING_BUCKETS, agingBucket, formatCents, invoiceTotals } from "@/lib/billing"
 import InvoiceTable from "@/components/billing/InvoiceTable"
+import { CLAIM_STYLE } from "@/components/billing/ClaimsPanel"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Billing" }
@@ -16,7 +17,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const status = (FILTERS as readonly string[]).includes(sp.status ?? "") ? (sp.status as (typeof FILTERS)[number]) : "OPEN"
   const now = new Date()
 
-  const [open, list, collected] = await Promise.all([
+  const [open, list, collected, claims] = await Promise.all([
     prisma.invoice.findMany({ where: { status: "OPEN" }, include: { lines: true, payments: true } }),
     prisma.invoice.findMany({
       where: { status },
@@ -25,6 +26,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       include: { lines: true, payments: true, patient: { select: { firstName: true, lastName: true } } },
     }),
     prisma.payment.aggregate({ _sum: { amountCents: true }, where: { receivedAt: { gte: startOfMonth(now) } } }),
+    prisma.claim.findMany({
+      where: { status: { in: ["DRAFT", "SUBMITTED", "ACCEPTED", "REJECTED"] } },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      include: { policy: { select: { payerName: true } }, invoice: { select: { id: true, number: true, patient: { select: { firstName: true, lastName: true } } } } },
+    }),
   ])
 
   const aging = Object.fromEntries(AGING_BUCKETS.map((b) => [b, 0])) as Record<(typeof AGING_BUCKETS)[number], number>
@@ -57,6 +64,23 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             </div>
           ))}
         </dl>
+      </section>
+      <section className="bg-card border border-border rounded-xl shadow-sm">
+        <h2 className="px-5 py-4 border-b border-border text-sm font-semibold">Claims in progress</h2>
+        {claims.length === 0 ? <p className="px-5 py-6 text-sm text-muted-foreground">No open claims. File one from an invoice.</p> : (
+          <ul className="divide-y divide-border">
+            {claims.map((c) => (
+              <li key={c.id}>
+                <Link href={`/admin/billing/${c.invoice.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm hover:bg-muted/50">
+                  <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${CLAIM_STYLE[c.status]}`}>{c.status.charAt(0) + c.status.slice(1).toLowerCase()}</span>
+                  <span className="font-medium">{c.invoice.patient.firstName} {c.invoice.patient.lastName}</span>
+                  <span className="text-muted-foreground">{c.policy.payerName}</span>
+                  <span className="ml-auto font-mono text-xs text-muted-foreground">{c.invoice.number}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-xl bg-muted p-1">

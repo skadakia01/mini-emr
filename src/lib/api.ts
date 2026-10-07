@@ -1,7 +1,7 @@
 import { headers } from "next/headers"
 import { z } from "zod"
 import { can, getCurrentStaff, type CurrentStaff, type Permission } from "@/lib/staff-session"
-import { prisma } from "@/lib/prisma"
+import { appendAudit } from "@/lib/audit-chain"
 
 // Never select `password`.
 export const patientSelect = {
@@ -22,6 +22,7 @@ type StaffCheck = { staff: CurrentStaff; denied: null } | { staff: null; denied:
 export async function requireStaff(permission: Permission): Promise<StaffCheck> {
   const staff = await getCurrentStaff()
   if (!staff) return { staff: null, denied: Response.json({ error: "Unauthorized" }, { status: 401 }) }
+  if (staff.mustEnroll2fa) return { staff: null, denied: Response.json({ error: "Set up two-factor authentication first", code: "2FA_REQUIRED" }, { status: 403 }) }
   if (!can(staff.role, permission)) return { staff: null, denied: Response.json({ error: "Forbidden" }, { status: 403 }) }
   return { staff, denied: null }
 }
@@ -60,9 +61,15 @@ export function tooManyRequests() {
 }
 
 // Audit failures must never break the request they describe.
-export async function audit(actor: string, action: string, entity: string, entityId?: number | null) {
+export async function audit(actor: string, action: string, entity: string, entityId?: number | null, details?: Record<string, unknown>) {
   try {
-    await prisma.auditLog.create({ data: { actor, action, entity, entityId, ip: await clientIp() } })
+    const h = await headers()
+    await appendAudit({
+      actor, action, entity, entityId: entityId ?? null,
+      ip: h.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown",
+      userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
+      details: details ?? null,
+    })
   } catch (e) {
     console.error("[audit] failed to write", e)
   }

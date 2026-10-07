@@ -20,7 +20,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     return Response.json({ error: "You can't deactivate or demote your own account" }, { status: 400 })
   }
 
-  const { password, ...rest } = data
+  const { password, reset2fa, ...rest } = data
   // New password or deactivation signs the account out everywhere.
   const revoke = password !== undefined || data.active === false
   try {
@@ -30,10 +30,12 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
         ...rest,
         ...(password ? { password: await hashPassword(password) } : {}),
         ...(revoke ? { passwordChangedAt: new Date() } : {}),
+        // Lost phone: admin clears 2FA so the person can enroll again at next sign-in.
+        ...(reset2fa ? { totpEnabled: false, totpSecret: null, totpLastStep: null } : {}),
       },
       select: { id: true, name: true, email: true, role: true, active: true },
     })
-    await audit(actorOf(staff), password ? "RESET_PASSWORD" : "UPDATE", "Staff", id)
+    await audit(actorOf(staff), reset2fa ? "RESET_2FA" : password ? "RESET_PASSWORD" : "UPDATE", "Staff", id, { fields: Object.keys(data).filter((k) => k !== "password") })
     return Response.json({ data: updated })
   } catch (e) {
     if ((e as { code?: string })?.code === "P2025") return notFound()

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { apiFetch } from "@/lib/client-fetch"
 import { ROLE_LABEL, type Role } from "@/config/roles"
 
-type Member = { id: number; name: string; email: string; role: Role; active: boolean; createdAt: string }
+type Member = { id: number; name: string; email: string; role: Role; active: boolean; createdAt: string; totpEnabled: boolean }
 
 const ROLE_HELP: Record<Role, string> = {
   ADMIN: "Everything, including staff and audit log",
@@ -56,6 +56,7 @@ export default function StaffManager({ staff, meId }: { staff: Member[]; meId: n
               <th className="px-4 py-3 font-semibold">Email</th>
               <th className="px-4 py-3 font-semibold">Role</th>
               <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">2FA</th>
               <th className="px-4 py-3 font-semibold text-right">Actions</th>
             </tr>
           </thead>
@@ -81,6 +82,22 @@ export default function StaffManager({ staff, meId }: { staff: Member[]; meId: n
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${m.active ? "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300" : "bg-muted text-muted-foreground"}`}>
                       {m.active ? "Active" : "Deactivated"}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {m.totpEnabled ? (
+                      <span className="inline-flex items-center gap-2 text-xs">
+                        <span className="font-semibold text-green-700 dark:text-green-300">On</span>
+                        {!self && (
+                          <button
+                            className="text-muted-foreground hover:text-foreground underline"
+                            disabled={busy}
+                            onClick={() => confirm(`Reset two-factor for ${m.name}? Use this if they lost their phone; they'll set it up again at next sign-in.`) && run(() => apiFetch(`/api/staff/${m.id}`, "PATCH", { reset2fa: true }), "Two-factor reset")}
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </span>
+                    ) : <span className="text-xs text-muted-foreground">Off</span>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">

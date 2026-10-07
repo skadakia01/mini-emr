@@ -3,7 +3,7 @@ import Link from "next/link"
 import { addDays, subDays } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { can, requireStaffPage } from "@/lib/staff-session"
-import { parseId } from "@/lib/api"
+import { actorOf, audit, parseId } from "@/lib/api"
 import { expandAppointments } from "@/lib/schedule-utils"
 import PatientDetailClient from "@/components/admin/PatientDetailClient"
 import DocumentList from "@/components/documents/DocumentList"
@@ -50,6 +50,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     },
   })
   if (!patient) notFound()
+  // HIPAA access logging: every chart view is recorded (and shown to the patient in their access history).
+  await audit(actorOf(staff), "VIEW", "Patient", patient.id)
 
   // Visit log: last 30 days + next 60, one row per occurrence with its status.
   const now = new Date()

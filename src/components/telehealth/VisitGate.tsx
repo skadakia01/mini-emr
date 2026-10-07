@@ -35,7 +35,7 @@ export default async function VisitGate({ room, backHref }: { room: string; back
         <h1 className="text-xl font-bold text-foreground">Video visit with {other}</h1>
         <p className="text-sm text-muted-foreground">{format(occurrenceAt, "EEEE, MMMM d 'at' h:mm a")} · {appt.durationMinutes} min</p>
       </div>
-      <VideoVisit room={room} role={role} iceServers={iceServers()} otherName={other} />
+      <VideoVisit room={room} role={role} iceServers={iceServers(room)} otherName={other} />
     </div>
   )
 }

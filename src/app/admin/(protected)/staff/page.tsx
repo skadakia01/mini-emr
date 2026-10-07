@@ -8,7 +8,7 @@ export const metadata = { title: "Staff" }
 export default async function StaffPage() {
   const me = await requireStaffPage("staff:manage")
   const staff = await prisma.staff.findMany({
-    select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, active: true, createdAt: true, totpEnabled: true },
     orderBy: [{ active: "desc" }, { name: "asc" }],
   })
   return (

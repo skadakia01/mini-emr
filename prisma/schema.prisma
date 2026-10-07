@@ -1,6 +1,6 @@
 generator client {
   provider      = "prisma-client-js"
-  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+  binaryTargets = ["native", "rhel-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {
@@ -82,6 +82,15 @@ enum ScreeningType {
   GAD7
 }
 
+enum ClaimStatus {
+  DRAFT
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  PAID
+  DENIED
+}
+
 enum ProblemStatus {
   ACTIVE
   RESOLVED
@@ -114,6 +123,10 @@ model Staff {
   messages          Message[]
   primaryLocationId Int?
   primaryLocation   Location?          @relation(fields: [primaryLocationId], references: [id])
+  // TOTP secret is AES-GCM encrypted at rest (see lib/totp.ts).
+  totpSecret        String?
+  totpEnabled       Boolean            @default(false)
+  totpLastStep      Int? // last accepted 30s step; blocks code replay
   pushSubscriptions PushSubscription[]
 }
 
@@ -207,6 +220,11 @@ model AuditLog {
   entity    String // Patient | Appointment | Prescription | Session
   entityId  Int?
   ip        String?
+  userAgent String?
+  details   Json?
+  // Tamper evidence: hash = sha256(prevHash + canonical row). Verify from Admin → Audit log.
+  prevHash  String?
+  hash      String?
   createdAt DateTime @default(now())
 
   @@index([createdAt])
@@ -417,11 +435,13 @@ model InsurancePolicy {
   relationship   InsuranceRelationship @default(SELF)
   isPrimary      Boolean               @default(true)
   effectiveDate  DateTime?
+  payerId        String? // clearinghouse payer ID, e.g. 60054 for Aetna
   active         Boolean               @default(true)
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  claims  Claim[]
 
   @@index([patientId])
 }
@@ -442,6 +462,7 @@ model Invoice {
   patient  Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
   lines    InvoiceLine[]
   payments Payment[]
+  claims   Claim[]
 
   @@index([patientId])
   @@index([status])
@@ -459,13 +480,14 @@ model InvoiceLine {
 }
 
 model Payment {
-  id           Int           @id @default(autoincrement())
-  invoiceId    Int
-  amountCents  Int
-  method       PaymentMethod
-  reference    String?
-  receivedAt   DateTime      @default(now())
-  recordedById Int
+  id              Int           @id @default(autoincrement())
+  invoiceId       Int
+  amountCents     Int
+  method          PaymentMethod
+  reference       String?
+  receivedAt      DateTime      @default(now())
+  recordedById    Int
+  stripeSessionId String?       @unique // idempotency for webhook retries
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -528,4 +550,56 @@ model Immunization {
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
   @@index([patientId])
+}
+
+// Singleton (id = 1). Branding and identifiers used on invoices and claims.
+model PracticeSettings {
+  id               Int      @id @default(1)
+  name             String   @default("Mini EMR Practice")
+  addressLine      String   @default("")
+  city             String   @default("")
+  state            String   @default("") // 2-letter
+  zip              String   @default("")
+  phone            String?
+  email            String?
+  website          String?
+  npi              String? // billing provider NPI (10 digits)
+  taxId            String? // EIN, 9 digits
+  logo             Bytes?
+  logoMime         String?
+  invoiceFooter    String?
+  paymentTermsDays Int      @default(30)
+  require2fa       Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
+}
+
+model Claim {
+  id              Int         @id @default(autoincrement())
+  invoiceId       Int
+  policyId        Int
+  status          ClaimStatus @default(DRAFT)
+  diagnosisCodes  String[] // ICD-10, up to 12, first is primary
+  controlNumber   String      @unique // ST02 / CLM01 reference
+  x12             String? // generated 837P, kept for resubmission and audit
+  submittedAt     DateTime?
+  responseMessage String?
+  paidCents       Int?
+  createdById     Int
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  invoice Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  policy  InsurancePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade) // claims belong to the patient\'s record
+
+  @@index([status])
+}
+
+model BackupRecord {
+  id        Int      @id @default(autoincrement())
+  kind      String // EXPORT | RESTORE
+  staffId   Int
+  sizeBytes Int
+  sha256    String
+  counts    Json
+  createdAt DateTime @default(now())
 }

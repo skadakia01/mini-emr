@@ -9,7 +9,7 @@ const optionalText = (max: number) =>
 const email = z.string().trim().toLowerCase().pipe(z.email())
 export const password = z.string().min(8, "Password must be at least 8 characters").max(128)
 
-export const loginSchema = z.object({ email, password: z.string().min(1).max(128) })
+export const loginSchema = z.object({ email, password: z.string().min(1).max(128), code: z.string().trim().regex(/^\d{6}$/).optional() })
 
 export const patientCreateSchema = z.object({
   firstName: z.string().trim().min(1).max(100),
@@ -84,6 +84,7 @@ export const staffUpdateSchema = z.object({
   role: z.enum(["ADMIN", "CLINICIAN", "FRONT_DESK"]),
   active: z.boolean(),
   password,
+  reset2fa: z.literal(true),
 }).partial()
 
 export const profileSchema = z.object({ phone: optionalText(30), address: optionalText(300) })
@@ -221,3 +222,36 @@ export const signalSchema = z.object({
   type: z.enum(["hello", "offer", "answer", "ice", "bye"]),
   payload: z.unknown().optional(),
 }).refine((s) => JSON.stringify(s.payload ?? null).length <= 20_000, "Signal too large")
+
+// ── v4 ─────────────────────────────────────────────────────────────────────
+export const settingsSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  addressLine: z.string().trim().max(120),
+  city: z.string().trim().max(60),
+  state: z.string().trim().toUpperCase().regex(/^([A-Z]{2})?$/, "Use the 2-letter state code"),
+  zip: z.string().trim().regex(/^(\d{5}(-\d{4})?)?$/, "ZIP must be 5 or 9 digits"),
+  phone: optionalText(30),
+  email: z.preprocess((v) => (v === "" ? null : v), z.email().nullish()),
+  website: z.preprocess((v) => (v === "" ? null : v), z.url().nullish()),
+  npi: z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{10}$/, "NPI is 10 digits").nullish()),
+  taxId: z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{2}-?\d{7}$/, "EIN is 9 digits (12-3456789)").nullish()),
+  invoiceFooter: optionalText(500),
+  paymentTermsDays: z.number().int().min(0).max(120),
+  require2fa: z.boolean(),
+}).partial()
+
+export const totpCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") })
+
+const icdCode = z.string().trim().toUpperCase().regex(/^[A-TV-Z][0-9][0-9A-Z](\.[0-9A-Z]{1,4})?$/, "Not a valid ICD-10 code")
+export const claimCreateSchema = z.object({
+  invoiceId: z.number().int().positive(),
+  policyId: z.number().int().positive(),
+  diagnosisCodes: z.array(icdCode).min(1).max(12),
+  placeOfService: z.enum(["11", "10", "02"]).default("11"),
+})
+export const claimUpdateSchema = z.object({
+  action: z.enum(["submit", "mark"]),
+  status: z.enum(["SUBMITTED", "ACCEPTED", "REJECTED", "PAID", "DENIED"]).optional(),
+  responseMessage: optionalText(1000),
+  paidCents: z.number().int().min(0).max(100_000_00).nullish(),
+})

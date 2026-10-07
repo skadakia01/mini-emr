@@ -7,6 +7,7 @@ import { parseId } from "@/lib/api"
 import { invoiceTotals } from "@/lib/billing"
 import InvoiceDocument from "@/components/billing/InvoiceDocument"
 import InvoiceActions from "@/components/billing/InvoiceActions"
+import ClaimsPanel from "@/components/billing/ClaimsPanel"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Invoice" }
@@ -22,6 +23,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     : null
   if (!invoice) notFound()
   const { balanceCents } = invoiceTotals(invoice.lines, invoice.payments)
+  const [claims, policies, problems] = await Promise.all([
+    prisma.claim.findMany({ where: { invoiceId: invoice.id }, orderBy: { createdAt: "desc" }, include: { policy: { select: { payerName: true, memberId: true } } } }),
+    prisma.insurancePolicy.findMany({ where: { patientId: invoice.patient.id, active: true }, orderBy: { isPrimary: "desc" }, select: { id: true, payerName: true, memberId: true, payerId: true } }),
+    prisma.problem.findMany({ where: { patientId: invoice.patient.id, status: "ACTIVE", code: { not: null } }, select: { code: true }, take: 4 }),
+  ])
   return (
     <div className="max-w-3xl space-y-6">
       <div className="print:hidden flex items-center gap-4">
@@ -30,6 +36,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       </div>
       <InvoiceDocument invoice={invoice} />
       {can(staff.role, "billing:write") && <InvoiceActions id={invoice.id} status={invoice.status} balanceCents={balanceCents} />}
+      {invoice.status !== "DRAFT" && invoice.status !== "VOID" && (
+        <ClaimsPanel invoiceId={invoice.id} claims={claims} policies={policies} suggestedDx={problems.map((p) => p.code!)} canWrite={can(staff.role, "billing:write")} />
+      )}
     </div>
   )
 }

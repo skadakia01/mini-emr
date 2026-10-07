@@ -42,6 +42,21 @@ async function main() {
   await prisma.waitlistSignup.deleteMany()
   await prisma.telehealthSignal.deleteMany()
   await prisma.location.deleteMany()
+  await prisma.backupRecord.deleteMany()
+  await prisma.practiceSettings.upsert({
+    where: { id: 1 },
+    create: { id: 1 },
+    update: { logo: null, logoMime: null, require2fa: false },
+  })
+  await prisma.practiceSettings.update({
+    where: { id: 1 },
+    data: {
+      name: "Mini EMR Family Medicine", addressLine: "120 Market St, Suite 400", city: "San Francisco", state: "CA", zip: "94105",
+      phone: "(415) 555-0100", email: "billing@mini-emr.dev", website: "https://mini-emr.dev",
+      npi: "1234567893", taxId: "12-3456789", paymentTermsDays: 30,
+      invoiceFooter: "Questions about your statement? Call (415) 555-0100, Mon–Fri 9am–5pm, or message us in the patient portal.",
+    },
+  })
 
   const [downtown, northside] = await Promise.all([
     prisma.location.create({ data: { name: "Downtown Clinic", address: "120 Market St, San Francisco, CA 94105", phone: "(415) 555-0100", timezone: "America/Los_Angeles" } }),
@@ -149,6 +164,7 @@ async function main() {
 
   // ── v3 demo data ──────────────────────────────────────────────────────────
   await prisma.appointment.updateMany({ data: { locationId: downtown.id } })
+  await prisma.patient.update({ where: { id: first.id }, data: { dateOfBirth: new Date("1972-08-14"), phone: "(415) 555-0177", address: "48 Oak St, San Francisco, CA 94102" } })
   const lisa = await prisma.patient.findFirstOrThrow({ where: { NOT: { id: first.id } } })
   await prisma.appointment.updateMany({ where: { patientId: lisa.id }, data: { locationId: northside.id } })
   // A video visit starting 10 minutes from now, so "Join" is live right after seeding.
@@ -168,8 +184,8 @@ async function main() {
   })
   await prisma.insurancePolicy.createMany({
     data: [
-      { patientId: first.id, payerName: "Blue Shield of California", planName: "PPO Gold", memberId: "XEH123456789", groupNumber: "G-55120", isPrimary: true },
-      { patientId: lisa.id, payerName: "Aetna", planName: "Choice POS II", memberId: "W987654321", groupNumber: "0884421" },
+      { patientId: first.id, payerName: "Blue Shield of California", planName: "PPO Gold", memberId: "XEH123456789", groupNumber: "G-55120", isPrimary: true, payerId: "94036" },
+      { patientId: lisa.id, payerName: "Aetna", planName: "Choice POS II", memberId: "W987654321", groupNumber: "0884421", payerId: "60054" },
     ],
   })
   const invoices: [number, number, string, number, boolean][] = [

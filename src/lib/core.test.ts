@@ -17,9 +17,17 @@ import { safeFilename, sniffMime } from "./documents"
 import { canJoinNow, parseRoom, roomId } from "./telehealth"
 import { buildFhirBundle } from "./fhir"
 import { pushSubscriptionSchema, invoiceCreateSchema } from "./validation"
+import { createHmac } from "node:crypto"
+import { base32Decode, base32Encode, totpCode, verifyTotp } from "./totp"
+import { open as openBox, seal } from "./crypto-box"
+import { verifyStripeSignature } from "./stripe"
+import { build837P, claimProblems, parseUsAddress } from "./x12"
+import { hashEntry } from "./audit-chain"
+import { iceServers } from "./telehealth"
 
 process.env.ADMIN_SESSION_SECRET ??= "x".repeat(32) // read lazily at sign time
 process.env.DATABASE_URL ??= "postgresql://unused/unused" // Prisma client is constructed but never queried
+process.env.ENCRYPTION_KEY ??= "k".repeat(32)
 
 const day = (s: string) => new Date(`${s}T10:00:00Z`)
 
@@ -215,4 +223,81 @@ test("push subscriptions must be HTTPS endpoints", () => {
   const keys = { p256dh: "x", auth: "y" }
   assert.equal(pushSubscriptionSchema.safeParse({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys }).success, true)
   assert.equal(pushSubscriptionSchema.safeParse({ endpoint: "http://evil.local/x", keys }).success, false)
+})
+
+test("TOTP matches the RFC 6238 SHA-1 test vector and rejects drift beyond ±1 step", () => {
+  const secret = base32Encode(Buffer.from("12345678901234567890"))
+  assert.equal(totpCode(secret, Math.floor(59 / 30)), "287082") // RFC 6238 Appendix B: 94287082 → last 6 digits
+  assert.equal(totpCode(secret, Math.floor(1111111109 / 30)), "081804")
+  assert.equal(base32Decode(secret).toString(), "12345678901234567890")
+  const now = 1_700_000_000_000
+  const code = totpCode(secret, Math.floor(now / 30_000))
+  assert.equal(verifyTotp(secret, code, now), Math.floor(now / 30_000))
+  assert.notEqual(verifyTotp(secret, code, now + 30_000), null, "one step of drift allowed")
+  assert.equal(verifyTotp(secret, code, now + 90_000), null, "three steps later rejected")
+  assert.equal(verifyTotp(secret, "12345", now), null)
+})
+
+test("AES-GCM sealing round-trips and detects tampering", () => {
+  const sealed = seal(Buffer.from("patient data"))
+  assert.equal(openBox(sealed).toString(), "patient data")
+  sealed[sealed.length - 1] ^= 1
+  assert.throws(() => openBox(sealed))
+})
+
+test("Stripe webhook signatures: valid, wrong secret, stale, tampered body", () => {
+  const body = '{"type":"checkout.session.completed"}'
+  const t = 1_700_000_000
+  const sig = createHmac("sha256", "whsec_test").update(`${t}.${body}`).digest("hex")
+  const header = `t=${t},v1=${sig}`
+  assert.equal(verifyStripeSignature(body, header, "whsec_test", 300, t * 1000), true)
+  assert.equal(verifyStripeSignature(body, header, "whsec_other", 300, t * 1000), false)
+  assert.equal(verifyStripeSignature(body, header, "whsec_test", 300, (t + 301) * 1000), false, "replay outside tolerance")
+  assert.equal(verifyStripeSignature(body + " ", header, "whsec_test", 300, t * 1000), false)
+  assert.equal(verifyStripeSignature(body, null, "whsec_test"), false)
+})
+
+test("837P: envelope, segment count, claim total, diagnosis codes; missing data is reported", () => {
+  const input = {
+    provider: { name: "Downtown Clinic", npi: "1234567893", taxId: "12-3456789", phone: "(415) 555-0100", address: { line: "120 Market St", city: "San Francisco", state: "CA", zip: "94105" } },
+    patient: { firstName: "Mark", lastName: "Johnson", dateOfBirth: new Date("1980-05-02"), address: parseUsAddress("1 Main St, Oakland, CA 94607")! },
+    policy: { payerName: "Blue Shield*CA", payerId: "94036", memberId: "XEH123", groupNumber: "G1" },
+    diagnosisCodes: ["I10", "E11.9"],
+    placeOfService: "11",
+    lines: [{ code: "99213", quantity: 1, unitPriceCents: 11000, serviceDate: new Date("2026-01-05") }, { code: "83036", quantity: 2, unitPriceCents: 1750, serviceDate: new Date("2026-01-05") }],
+  }
+  assert.deepEqual(claimProblems(input), [])
+  const x12 = build837P({ ...input, controlNumber: "C1ABC", interchangeNumber: 42, senderId: "SENDER", receiverId: "RECV", receiverName: "CH", createdAt: new Date("2026-01-06T10:00:00Z") })
+  const segs = x12.trim().split("~\n").map((s) => s.replace(/~$/, ""))
+  assert.equal(segs[0].length, 105, "ISA is fixed width (106 incl. terminator)")
+  const st = segs.findIndex((s) => s.startsWith("ST*")), se = segs.findIndex((s) => s.startsWith("SE*"))
+  assert.equal(Number(segs[se].split("*")[1]), se - st + 1, "SE01 counts ST..SE")
+  assert.ok(segs.includes("CLM*C1ABC*145***11:B:1*Y*A*Y*Y"), "claim total = 110 + 2×17.50")
+  assert.ok(segs.includes("HI*ABK:I10*ABF:E119"), "ICD-10 without dots, first is principal")
+  assert.ok(segs.some((s) => s.startsWith("NM1*PR*2*BLUE SHIELD CA")), "delimiters stripped from free text")
+  assert.equal(segs.at(-1), "IEA*1*000000042")
+  const bad = claimProblems({ ...input, provider: { ...input.provider, npi: "" }, policy: { ...input.policy, payerId: "" }, diagnosisCodes: [] })
+  assert.equal(bad.length, 3)
+  assert.equal(parseUsAddress("somewhere"), null)
+  assert.deepEqual(parseUsAddress("9 Elm Rd, Austin, tx 78701-1234"), { line: "9 Elm Rd", city: "Austin", state: "TX", zip: "787011234" })
+})
+
+test("audit hash chain: deterministic, key-order independent, sensitive to any change", () => {
+  const e = { actor: "staff:1", action: "VIEW", entity: "Patient", entityId: 3, ip: "1.2.3.4", userAgent: "x", details: { b: 1, a: 2 }, createdAt: new Date("2026-01-01T00:00:00Z") }
+  const h = hashEntry("0".repeat(64), e)
+  assert.equal(h, hashEntry("0".repeat(64), { ...e, details: { a: 2, b: 1 } }))
+  assert.notEqual(h, hashEntry("0".repeat(64), { ...e, entityId: 4 }))
+  assert.notEqual(h, hashEntry("1".repeat(64), e), "depends on the previous hash")
+})
+
+test("TURN REST credentials expire and verify against the shared secret", () => {
+  process.env.TURN_URLS = "turn:example.com:3478"
+  process.env.TURN_SECRET = "s3cret"
+  const now = 1_700_000_000_000
+  const turn = iceServers("42-1700", now).find((s) => String(s.urls).includes("turn:"))!
+  const [expiry] = String(turn.username).split(":")
+  assert.equal(Number(expiry), now / 1000 + 4 * 3600)
+  assert.equal(turn.credential, createHmac("sha1", "s3cret").update(String(turn.username)).digest("base64"))
+  delete process.env.TURN_URLS
+  delete process.env.TURN_SECRET
 })

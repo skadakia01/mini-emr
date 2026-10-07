@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  BarChart3, CalendarDays, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
+  BarChart3, CalendarDays, DatabaseBackup, Settings, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
 } from "lucide-react"
 import ThemeToggle from "@/components/shared/ThemeToggle"
 import CommandPalette from "./CommandPalette"
@@ -15,7 +15,7 @@ import { BRAND } from "@/config/brand"
 
 const ICONS = {
   dashboard: LayoutDashboard, patients: Users, schedule: CalendarDays, inbox: Inbox,
-  staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket, billing: Receipt, reports: BarChart3, locations: MapPin,
+  staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket, billing: Receipt, reports: BarChart3, locations: MapPin, backups: DatabaseBackup, settings: Settings,
 }
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
 
@@ -109,9 +109,9 @@ export default function AdminShell({ name, role, nav, children }: { name: string
   )
 
   return (
-    <div className="min-h-screen bg-background lg:pl-64">
+    <div className="min-h-screen bg-background lg:pl-64 print:pl-0 print:bg-white print:min-h-0">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 border-r border-border bg-card">{sidebar}</aside>
+      <aside className="hidden lg:block print:hidden fixed inset-y-0 left-0 w-64 border-r border-border bg-card">{sidebar}</aside>
 
       {/* Mobile drawer */}
       {drawer && (
@@ -127,7 +127,7 @@ export default function AdminShell({ name, role, nav, children }: { name: string
       )}
 
       {/* Top bar */}
-      <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/80 backdrop-blur px-4 sm:px-6">
+      <header className="print:hidden sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/80 backdrop-blur px-4 sm:px-6">
         <button onClick={() => setDrawer(true)} aria-label="Open menu" className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-muted">
           <Menu className="w-5 h-5" />
         </button>
@@ -146,7 +146,7 @@ export default function AdminShell({ name, role, nav, children }: { name: string
         </button>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 print:p-0 print:max-w-none">{children}</main>
 
       <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onNewPatient={() => { setPalette(false); setNewPatient(true) }} />
       <Dialog open={newPatient} onOpenChange={(o) => setNewPatient(o)}>

@@ -7,6 +7,8 @@ import { Stethoscope, Lock, Mail, Eye, EyeOff, Loader2, Shield } from "lucide-re
 export default function AdminLoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
+  const [needs2fa, setNeeds2fa] = useState(false)
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
@@ -19,7 +21,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...(needs2fa && { code }) }),
       })
       if (res.ok) {
         // Full page load on purpose: guarantees the new session cookie is sent and no stale RSC cache is reused.
@@ -27,7 +29,14 @@ export default function AdminLoginPage() {
         window.location.href = "/admin"
       } else {
         const json = await res.json().catch(() => ({}))
-        setError(res.status === 429 ? json.error : "Incorrect email or password. Please try again.")
+        if (json.needs2fa) {
+          // Password was right; second step.
+          if (needs2fa) setError(json.error)
+          setNeeds2fa(true)
+          setCode("")
+        } else {
+          setError(res.status === 429 ? json.error : "Incorrect email or password. Please try again.")
+        }
       }
     } catch {
       setError("Something went wrong. Try again.")
@@ -148,9 +157,27 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
+            {needs2fa && (
+              <div>
+                <label htmlFor="staff-code" className="block text-sm font-semibold text-foreground/80 mb-2">Authentication code</label>
+                <input
+                  id="staff-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  placeholder="123456"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  className="w-full px-4 py-3 rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg font-mono tracking-[0.4em] text-center bg-muted focus:bg-card"
+                />
+                <p className="mt-2 text-xs text-muted-foreground">Open your authenticator app and enter the current 6-digit code.</p>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading || !email || !password}
+              disabled={loading || !email || !password || (needs2fa && code.length !== 6)}
               className="w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm shadow-sm shadow-indigo-200"
             >
               {loading ? (

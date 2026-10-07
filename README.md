@@ -159,6 +159,7 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/billing` | Balance, statements, insurance |
 | `/documents` | Upload / download documents |
 | `/screenings` | PHQ-9 and GAD-7 check-ins |
+| `/access-log` | Who accessed my record |
 | `/profile` | Contact details, allergies on file, change password |
 | `/forgot-password` | Request a reset link (`/reset-password?token=…` completes it) |
 | `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
@@ -169,6 +170,8 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/admin/reports` | KPIs and charts (Admin only) |
 | `/admin/locations` | Clinics and time zones (Admin only) |
 | `/admin/visit/:room` | Clinician side of a video visit |
+| `/admin/settings` | Practice details, logo, 2FA policy, integration status |
+| `/admin/backups` | Encrypted backup download, restore, history |
 | `/admin/inbox` | Patient conversations (unread first) |
 | `/admin/waitlist` | Landing-page sign-ups + CSV export (Admin only) |
 | `/admin/staff` | Staff accounts and roles (Admin only) |
@@ -195,6 +198,8 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | Join video visits | ✅ | ✅ | — |
 | Immunizations, screenings, FHIR export | ✅ | ✅ | — |
 | Locations, reports | ✅ | — | — |
+| Settings, backups, audit export/verify | ✅ | — | — |
+| Insurance claims | ✅ | — | ✅ |
 | Delete patients, manage staff, read audit log | ✅ | — | — |
 
 Defined once in `PERMISSIONS` (`src/lib/staff-session.ts`) and enforced in every route handler; the UI hides what a role can't do. Allergies are visible to every role because they're a safety signal.
@@ -316,6 +321,30 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 - **Documents**: stored in Postgres (fine for thousands of files). Moving to S3 or Vercel Blob is a contained change in the upload/download routes.
 - **Billing**: tracks charges and payments, including insurance payments you post from EOBs. Card processing (Stripe) and electronic claims (X12 837 via a clearinghouse) need accounts you'd open; the data model is ready for both.
 - **Screenings**: PHQ-9/GAD-7 scored per the published instruments. Any non-zero answer to PHQ-9 item 9 is treated as urgent regardless of total score.
+
+## Deploying with Docker (any cloud VM)
+
+```bash
+cp .env.example .env.production        # fill in DOMAIN, POSTGRES_PASSWORD, secrets, ENCRYPTION_KEY, TURN_SECRET…
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+| Service | What it does |
+|---|---|
+| `caddy` | HTTPS with automatic Let's Encrypt certificates for `DOMAIN` |
+| `app` | Next.js app; runs migrations and creates the first admin on start; health-checked |
+| `db` | Postgres 17 with a persistent volume |
+| `coturn` | TURN relay for video visits (UDP/TCP 3478, relay ports 49160–49200; open them in your firewall) |
+| `backup` | Nightly `pg_dump`, encrypted with `ENCRYPTION_KEY`, kept `BACKUP_KEEP_DAYS` days in the `backups` volume |
+
+Point a DNS A record for `DOMAIN` at the server first. Copy the `backups` volume off-site (e.g. `aws s3 sync` on a cron) for disaster recovery.
+
+## Payments, claims and backups
+
+- **Stripe**: set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; add a webhook to `https://<domain>/api/stripe/webhook` for `checkout.session.completed`. Patients then see **Pay online** on open statements.
+- **Claims**: fill in Settings (address, NPI, EIN), add the payer ID to each insurance policy, then file a claim from an invoice. Without `CLEARINGHOUSE_URL`, download the 837 file and upload it in your clearinghouse portal; record the payer's response on the claim and paid amounts post automatically.
+- **Backups**: Admin → **Backups** downloads an encrypted copy of everything. Restores replace all data except the audit log, which is append-only and never rolled back. Keep `ENCRYPTION_KEY` somewhere safe: backups are unreadable without it.
+- **Audit**: Admin → **Audit log → Verify integrity** re-checks the hash chain; any edited or deleted entry is reported by id.
 
 ## Installing the app
 

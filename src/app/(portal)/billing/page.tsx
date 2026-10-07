@@ -4,6 +4,7 @@ import { formatCents, invoiceTotals } from "@/lib/billing"
 import InvoiceTable from "@/components/billing/InvoiceTable"
 import InsuranceList from "@/components/billing/InsuranceList"
 import InsuranceForm from "@/components/billing/InsuranceForm"
+import { stripeEnabled } from "@/lib/stripe"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Billing" }
@@ -22,7 +23,9 @@ export default async function PatientBillingPage() {
       <section className="bg-card border border-border rounded-2xl p-6 shadow-sm">
         <p className="text-sm text-muted-foreground">Balance due</p>
         <p className="text-4xl font-bold tabular-nums text-foreground mt-1">{formatCents(due)}</p>
-        <p className="text-xs text-muted-foreground mt-2">To pay, call the office or pay at your next visit. Online card payments are coming soon.</p>
+        <p className="text-xs text-muted-foreground mt-2">
+          {stripeEnabled() ? "Open a statement below to pay online by card, or pay at your next visit." : "To pay, call the office or pay at your next visit."}
+        </p>
       </section>
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">Statements</h2>

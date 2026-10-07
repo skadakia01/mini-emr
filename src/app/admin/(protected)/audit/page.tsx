@@ -6,6 +6,7 @@ import { requireStaffPage } from "@/lib/staff-session"
 import Pagination, { pageParam } from "@/components/shared/Pagination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import AuditTools from "@/components/admin/AuditTools"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Audit log" }
@@ -37,8 +38,9 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Audit log</h1>
-        <p className="text-sm text-muted-foreground mt-1">Every sign-in and change to patient data. Entries can&apos;t be edited or deleted from the app.</p>
+        <p className="text-sm text-muted-foreground mt-1">Every sign-in, chart view and change to patient data. Entries are hash-chained: any edit or deletion is detectable.</p>
       </div>
+      <AuditTools />
 
       <form method="get" className="flex flex-wrap gap-2 items-center">
         <Input name="actor" placeholder="Actor (e.g. staff:2, patient:5)" defaultValue={actor} className="w-56" aria-label="Actor" />
@@ -62,12 +64,13 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
               <th className="px-4 py-3 font-semibold">Actor</th>
               <th className="px-4 py-3 font-semibold">Action</th>
               <th className="px-4 py-3 font-semibold">Record</th>
+              <th className="px-4 py-3 font-semibold">Details</th>
               <th className="px-4 py-3 font-semibold">IP</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {rows.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">No matching entries.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">No matching entries.</td></tr>
             )}
             {rows.map((r) => (
               <tr key={r.id}>
@@ -84,7 +87,8 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                     ? <Link href={`/admin/patients/${r.entityId}`} className="hover:underline">Patient #{r.entityId}</Link>
                     : `${r.entity}${r.entityId ? ` #${r.entityId}` : ""}`}
                 </td>
-                <td className="px-4 py-2.5 text-muted-foreground font-mono text-xs">{r.ip ?? "—"}</td>
+                <td className="px-4 py-2.5 text-xs text-muted-foreground max-w-56 truncate" title={r.details ? JSON.stringify(r.details) : ""}>{r.details ? JSON.stringify(r.details) : "—"}</td>
+                <td className="px-4 py-2.5 text-muted-foreground font-mono text-xs" title={r.userAgent ?? ""}>{r.ip ?? "—"}</td>
               </tr>
             ))}
           </tbody>

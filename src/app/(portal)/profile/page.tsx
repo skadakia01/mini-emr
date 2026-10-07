@@ -49,6 +49,11 @@ export default async function ProfilePage() {
       </section>
 
       <section className={card}>
+        <h2 className="text-base font-semibold text-foreground mb-1">Privacy</h2>
+        <p className="text-sm text-muted-foreground">See every time staff opened your chart or documents. <a href="/access-log" className="font-medium text-primary hover:underline">View access history →</a></p>
+      </section>
+
+      <section className={card}>
         <h2 className="text-base font-semibold text-foreground mb-1">Notifications</h2>
         <p className="text-sm text-muted-foreground mb-4">Get an alert on this device for new messages, test results, refill updates and appointment reminders.</p>
         <PushToggle />

@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.0.0 — 2026-10-06
+
+### Added
+- **Online card payments (Stripe Checkout)**: "Pay online" on patient statements; signed, idempotent webhook posts the payment and closes the invoice. No card data touches our servers. REST API, no SDK.
+- **Electronic insurance claims**: ANSI X12 **837P (005010X222A1)** generated from invoices with ICD-10 diagnosis pointers; claim lifecycle (draft → submitted → accepted/rejected → paid/denied); download the 837 file or submit to a clearinghouse over HTTP; payer payments post to the invoice.
+- **TURN relay**: coturn in Docker with short-lived per-call credentials (TURN REST API), so video connects on strict hospital/corporate networks.
+- **Branded statements**: practice settings (logo, address, NPI, EIN, payment terms, footer); redesigned letter-size statement with letterhead, amount-due panel, pay-online QR code and a tear-off remittance slip; prints in light colors from dark mode.
+- **Docker deployment**: production `Dockerfile`, `docker-compose.prod.yml` (Caddy HTTPS, app, Postgres 17, coturn, nightly backups), entrypoint that migrates and bootstraps the first admin.
+- **Backups**: admin page to download an AES-256-GCM encrypted full backup and restore it (typed confirmation, schema-version check, atomic); backup history; nightly encrypted `pg_dump` with retention in Docker.
+- **Audit upgrades**: hash-chained, tamper-evident audit log with one-click integrity verification; user agent and structured details per entry; every chart view logged; CSV export; patients can see **who accessed their record**.
+- **Two-factor authentication (TOTP)** for staff: QR enrollment, replay-protected codes, admin reset, and a practice-wide "require 2FA" switch.
+
+### Fixed
+- Deleting a patient who had an insurance claim failed on a foreign-key restriction.
+- Checkout surfaced a raw 500 when Stripe was misconfigured; now a clear message.
+- Restoring a backup rolled back the audit log and backup history; both now survive restores.
+
+### Upgrade notes
+- New env: `ENCRYPTION_KEY` (required for 2FA and backups; back it up), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CLEARINGHOUSE_*`, `TURN_URLS`, `TURN_SECRET`; for Docker, `DOMAIN`, `POSTGRES_PASSWORD`.
+- Fill in **Settings** (address, NPI, tax ID) before filing claims.
+
 ## 3.0.0 — 2026-10-06
 
 ### Added

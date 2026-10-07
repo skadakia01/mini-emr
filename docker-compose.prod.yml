@@ -1,0 +1,88 @@
+# Self-hosted production stack: HTTPS proxy, app, Postgres, TURN relay, nightly backups.
+#   cp .env.example .env.production   # fill it in (DOMAIN, secrets, TURN_SECRET, ...)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Works on any VM with Docker (AWS EC2/Lightsail, GCP, Azure, DigitalOcean, Hetzner).
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: [DOMAIN]
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: { condition: service_healthy }
+
+  app:
+    build:
+      context: .
+      args: [NEXT_PUBLIC_VAPID_PUBLIC_KEY]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://emr:${POSTGRES_PASSWORD}@db:5432/mini_emr
+      NEXTAUTH_URL: https://${DOMAIN}
+      TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
+    depends_on:
+      db: { condition: service_healthy }
+    expose: ["3000"]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: emr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: mini_emr
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U emr -d mini_emr"]
+      interval: 5s
+      retries: 10
+
+  # TURN relay for video visits on strict networks. Credentials are minted per call by the app
+  # (TURN REST API) from the shared TURN_SECRET; nothing static to leak.
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --listening-port=3478
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${DOMAIN}
+      - --min-port=49160
+      - --max-port=49200
+      - --no-cli
+      - --no-tlsv1
+      - --no-tlsv1_1
+      # Never relay to private networks (blocks SSRF into the VPC).
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      DATABASE_URL: postgresql://emr:${POSTGRES_PASSWORD}@db:5432/mini_emr
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./docker/backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  backups:
+  caddy_data:
+  caddy_config:
