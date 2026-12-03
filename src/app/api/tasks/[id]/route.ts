@@ -15,10 +15,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ...data,
       ...(data.assigneeId && { assigneeRole: null }),
       ...(data.status === "DONE" && { completedAt: new Date(), completedById: staff.id }),
-      ...(data.status === "OPEN" && { completedAt: null, completedById: null }),
+      ...(data.status && data.status !== "DONE" && { completedAt: null, completedById: null }),
     },
   })
   if (!count) return Response.json({ error: "Task not found" }, { status: 404 })
-  await audit(actorOf(staff), data.status === "DONE" ? "COMPLETE" : "UPDATE", "Task", id)
+  if (data.status || data.assigneeId !== undefined || data.assigneeRole !== undefined || data.dueAt !== undefined || data.urgent !== undefined) {
+    // Reordering alone (position) isn't worth an audit entry.
+    await audit(actorOf(staff), data.status === "DONE" ? "COMPLETE" : "UPDATE", "Task", id, data.status ? { status: data.status } : undefined)
+  }
   return Response.json({ data: { id } })
 }

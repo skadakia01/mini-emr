@@ -58,9 +58,9 @@ test("patient: signed forms land in Documents and Health shows the visit summary
 test("patient: Spanish translation applies to the portal", async ({ page }) => {
   await patientLogin(page, PATIENT.mark)
   await page.goto("/profile")
-  await page.getByLabel("Language").selectOption("es")
+  await page.locator("#main").getByLabel("Language").selectOption("es")
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Inicio" })).toBeVisible()
-  await page.getByLabel("Idioma").selectOption("en")
+  await page.locator("#main").getByLabel("Idioma").selectOption("en")
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" })).toBeVisible()
 })
 

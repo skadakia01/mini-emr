@@ -4,8 +4,11 @@ import { sendPush, staffIdsWith } from "@/lib/push"
 import { ROLE_LABEL } from "@/config/roles"
 
 /** Open tasks this person should see: assigned to them, or to their role with no one picked yet. */
+/** Every status except DONE counts as open work. */
+export const OPEN_TASK: Prisma.TaskWhereInput = { status: { not: "DONE" } }
+
 export const myTasksWhere = (staff: { id: number; role: StaffRole }): Prisma.TaskWhereInput => ({
-  status: "OPEN",
+  ...OPEN_TASK,
   OR: [{ assigneeId: staff.id }, { assigneeId: null, assigneeRole: staff.role }],
 })
 
@@ -16,7 +19,7 @@ export const myTasksWhere = (staff: { id: number; role: StaffRole }): Prisma.Tas
 export async function createSystemTask(input: {
   title: string; details?: string; patientId?: number; assigneeId?: number | null; assigneeRole?: StaffRole; urgent?: boolean; source: string; dueAt?: Date
 }) {
-  if (await prisma.task.findFirst({ where: { source: input.source, status: "OPEN" } })) return null
+  if (await prisma.task.findFirst({ where: { source: input.source, ...OPEN_TASK } })) return null
   const task = await prisma.task.create({
     data: {
       title: input.title, details: input.details, patientId: input.patientId, urgent: !!input.urgent, source: input.source, dueAt: input.dueAt,
@@ -37,7 +40,7 @@ export const taskInclude = {
 /** Serializable row for TaskList. */
 export function toTaskRow(t: Prisma.TaskGetPayload<{ include: typeof taskInclude }>) {
   return {
-    id: t.id, title: t.title, details: t.details, status: t.status, urgent: t.urgent,
+    id: t.id, title: t.title, details: t.details, status: t.status, urgent: t.urgent, position: t.position,
     dueAt: t.dueAt?.toISOString() ?? null, createdAt: t.createdAt.toISOString(), completedAt: t.completedAt?.toISOString() ?? null,
     assignee: t.assignee?.name ?? (t.assigneeRole ? `Any ${ROLE_LABEL[t.assigneeRole].toLowerCase()}` : "Unassigned"),
     patient: t.patient ? { id: t.patient.id, name: `${t.patient.firstName} ${t.patient.lastName}` } : null,

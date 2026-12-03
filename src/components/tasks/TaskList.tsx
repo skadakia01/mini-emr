@@ -9,7 +9,7 @@ import { CheckCircle2, Circle, RotateCcw } from "lucide-react"
 import { apiFetch } from "@/lib/client-fetch"
 
 export type TaskRow = {
-  id: number; title: string; details: string | null; status: "OPEN" | "DONE"; urgent: boolean; dueAt: string | null; createdAt: string; completedAt: string | null
+  id: number; title: string; details: string | null; status: "OPEN" | "IN_PROGRESS" | "BLOCKED" | "DONE"; urgent: boolean; position: number; dueAt: string | null; createdAt: string; completedAt: string | null
   assignee: string; patient: { id: number; name: string } | null; system: boolean
 }
 
@@ -17,7 +17,7 @@ export default function TaskList({ tasks, compact = false, empty = "Nothing to d
   const router = useRouter()
   const [busy, setBusy] = useState<number | null>(null)
 
-  async function setStatus(id: number, status: "OPEN" | "DONE") {
+  async function setStatus(id: number, status: TaskRow["status"]) {
     setBusy(id)
     try {
       await apiFetch(`/api/tasks/${id}`, "PATCH", { status })
@@ -34,20 +34,21 @@ export default function TaskList({ tasks, compact = false, empty = "Nothing to d
   return (
     <ul className="divide-y divide-border">
       {tasks.map((t) => {
-        const overdue = t.status === "OPEN" && t.dueAt && isPast(new Date(t.dueAt))
+        const open = t.status !== "DONE"
+        const overdue = open && t.dueAt && isPast(new Date(t.dueAt))
         return (
           <li key={t.id} className="flex items-start gap-3 px-5 py-3">
             <button
               disabled={busy === t.id}
-              onClick={() => setStatus(t.id, t.status === "OPEN" ? "DONE" : "OPEN")}
-              aria-label={t.status === "OPEN" ? `Complete: ${t.title}` : `Reopen: ${t.title}`}
+              onClick={() => setStatus(t.id, open ? "DONE" : "OPEN")}
+              aria-label={open ? `Complete: ${t.title}` : `Reopen: ${t.title}`}
               className="mt-0.5 text-muted-foreground hover:text-primary disabled:opacity-50"
             >
-              {t.status === "OPEN" ? <Circle className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+              {open ? <Circle className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
             </button>
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-medium ${t.status === "DONE" ? "line-through text-muted-foreground" : "text-foreground"}`}>
-                {t.urgent && t.status === "OPEN" && <span className="mr-2 rounded-full bg-red-50 dark:bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">Urgent</span>}
+                {t.urgent && open && <span className="mr-2 rounded-full bg-red-50 dark:bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">Urgent</span>}
                 {t.title}
               </p>
               {!compact && t.details && <p className="mt-0.5 text-sm text-muted-foreground whitespace-pre-wrap">{t.details}</p>}

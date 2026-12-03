@@ -111,7 +111,23 @@ enum NoteStatus {
 
 enum TaskStatus {
   OPEN
+  IN_PROGRESS
+  BLOCKED
   DONE
+}
+
+enum LeaveType {
+  PTO
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
 }
 
 enum LabOrderStatus {
@@ -161,6 +177,8 @@ model Staff {
   // Providers patients can book online, in slots of this length.
   selfBookable      Boolean            @default(false)
   slotMinutes       Int                @default(30)
+  // Paid time off allowance per calendar year, in working days.
+  ptoDaysPerYear    Float              @default(15)
 
   signedNotes       ClinicalNote[]     @relation("NoteSigner")
   tasksAssigned     Task[]             @relation("TaskAssignee")
@@ -168,6 +186,9 @@ model Staff {
   timeOff           TimeOff[]
   labOrders         LabOrder[]
   providerVisits    Appointment[]
+  shifts            Shift[]            @relation("ShiftStaff")
+  leaveRequests     LeaveRequest[]     @relation("LeaveStaff")
+  timeEntries       TimeEntry[]        @relation("TimeEntryStaff")
 }
 
 model Patient {
@@ -483,6 +504,7 @@ model Location {
 
   appointments Appointment[]
   staff        Staff[]
+  shifts       Shift[]
 }
 
 // Bytes live in `data` (Postgres) unless S3 storage is configured, in which case `storageKey`
@@ -709,6 +731,8 @@ model Task {
   dueAt         DateTime?
   urgent        Boolean    @default(false)
   status        TaskStatus @default(OPEN)
+  // Order within its board column (smaller = higher). Fractional so a drop between two cards is one write.
+  position      Float      @default(0)
   source        String? // e.g. "lab:12" for de-duplication
   createdById   Int?
   completedAt   DateTime?
@@ -852,4 +876,75 @@ model RateLimit {
   key     String   @id
   count   Int
   resetAt DateTime
+}
+
+// A scheduled work shift (set by admins and managers).
+model Shift {
+  id          Int      @id @default(autoincrement())
+  staffId     Int
+  startsAt    DateTime
+  endsAt      DateTime
+  locationId  Int?
+  note        String?
+  createdById Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  staff    Staff     @relation("ShiftStaff", fields: [staffId], references: [id], onDelete: Cascade)
+  location Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@index([staffId, startsAt])
+  @@index([startsAt])
+}
+
+// Time off request. Dates are whole days (inclusive) in the practice time zone. Approval of a
+// provider's request also blocks their online booking via a TimeOff row (timeOffId).
+model LeaveRequest {
+  id           Int         @id @default(autoincrement())
+  staffId      Int
+  type         LeaveType
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  days         Float // working days (Mon–Fri) in the range
+  reason       String?
+  status       LeaveStatus @default(PENDING)
+  decidedById  Int?
+  decidedAt    DateTime?
+  decisionNote String?
+  timeOffId    Int?
+  createdAt    DateTime    @default(now())
+
+  staff Staff @relation("LeaveStaff", fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, startDate])
+  @@index([status])
+}
+
+// Clock in / clock out. clockOut null = currently clocked in. Managers can correct entries
+// (editedById); entries in an approved week are locked.
+model TimeEntry {
+  id           Int       @id @default(autoincrement())
+  staffId      Int
+  clockIn      DateTime
+  clockOut     DateTime?
+  breakMinutes Int       @default(0)
+  note         String?
+  editedById   Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  staff Staff @relation("TimeEntryStaff", fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, clockIn])
+}
+
+// Manager sign-off of one person's week (weekStart = Monday, practice time zone).
+model TimesheetApproval {
+  id           Int      @id @default(autoincrement())
+  staffId      Int
+  weekStart    DateTime @db.Date
+  approvedById Int
+  approvedAt   DateTime @default(now())
+
+  @@unique([staffId, weekStart])
 }

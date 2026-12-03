@@ -252,7 +252,7 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
               />
             )}
             <Link
-              href={`/admin/tasks?view=open&patientId=${patient.id}`}
+              href={`/admin/tasks?view=team&patientId=${patient.id}`}
               className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
             >
               <ListTodo className="w-3.5 h-3.5" />

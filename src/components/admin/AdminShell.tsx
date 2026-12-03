@@ -4,11 +4,12 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  BarChart3, CalendarClock, CalendarDays, DatabaseBackup, FlaskConical, ListTodo, FolderOpen, Settings, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
+  BarChart3, BriefcaseBusiness, CalendarClock, CalendarDays, CalendarRange, DatabaseBackup, FlaskConical, ListTodo, FolderOpen, Settings, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
 } from "lucide-react"
 import ThemeToggle from "@/components/shared/ThemeToggle"
 import CommandPalette from "./CommandPalette"
 import IdleGuard from "@/components/shared/IdleGuard"
+import ClockButton from "@/components/workforce/ClockButton"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import NewPatientForm from "./NewPatientForm"
 import { ROLE_LABEL, type Role } from "@/config/roles"
@@ -16,12 +17,12 @@ import { BRAND } from "@/config/brand"
 
 const ICONS = {
   dashboard: LayoutDashboard, patients: Users, schedule: CalendarDays, inbox: Inbox,
-  documents: FolderOpen, tasks: ListTodo, availability: CalendarClock, labs: FlaskConical,
+  documents: FolderOpen, tasks: ListTodo, availability: CalendarClock, labs: FlaskConical, mySchedule: CalendarRange, workforce: BriefcaseBusiness,
   staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket, billing: Receipt, reports: BarChart3, locations: MapPin, backups: DatabaseBackup, settings: Settings,
 }
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
 
-export default function AdminShell({ name, role, nav, canAddPatient, idleMinutes, children }: { name: string; role: Role; nav: NavItem[]; canAddPatient: boolean; idleMinutes: number; children: React.ReactNode }) {
+export default function AdminShell({ name, role, nav, canAddPatient, idleMinutes, clockedInAt, children }: { name: string; role: Role; nav: NavItem[]; canAddPatient: boolean; idleMinutes: number; clockedInAt: string | null; children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [drawer, setDrawer] = useState(false)
@@ -141,10 +142,11 @@ export default function AdminShell({ name, role, nav, canAddPatient, idleMinutes
           <Search className="w-4 h-4" /> <span className="truncate">Search patients or jump to…</span>
           <kbd className="ml-auto hidden sm:inline rounded border border-border px-1.5 text-[10px] font-medium">⌘K</kbd>
         </button>
+        <span className="ml-auto"><ClockButton clockedInAt={clockedInAt} /></span>
         {canAddPatient && (
           <button
             onClick={() => setNewPatient(true)}
-            className="ml-auto inline-flex items-center gap-2 bg-primary hover:opacity-90 text-primary-foreground text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition-opacity"
+            className="inline-flex items-center gap-2 bg-primary hover:opacity-90 text-primary-foreground text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition-opacity"
           >
             <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New patient</span>
           </button>

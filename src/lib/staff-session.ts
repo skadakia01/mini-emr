@@ -57,6 +57,10 @@ export const PERMISSIONS = {
   "task:write": ALL,
   "lab:order": PRESCRIBERS,
   "schedule:manage": ["ADMIN", "MANAGER"],
+  // Staff shifts, time-off approval, everyone's timesheets.
+  "workforce:manage": ["ADMIN", "MANAGER"],
+  // Own schedule, time-off requests and clock in/out.
+  "workforce:self": ALL,
 } as const satisfies Record<string, readonly StaffRole[]>
 
 export type Permission = keyof typeof PERMISSIONS

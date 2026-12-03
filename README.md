@@ -2,11 +2,11 @@
 
 A full-stack Electronic Medical Records system with a **patient portal** and a **role-based staff console**. Started as a take-home exercise for Zealthy; see [CHANGELOG.md](CHANGELOG.md) for what's been added since.
 
-**Landing page** (`/`): product overview, coming-soon waitlist, links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
+**Landing page** (`/`): enterprise product page (platform modules, patient journey, solutions by role, security and compliance, integrations, deployment options, plans, FAQ) with an early-access form and links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
 
 **Patient portal** (`/login`): sidebar layout matching the staff console (slide-out menu on phones), **English and Spanish**; dashboard, **online booking**, **online check-in** with copay, appointments with self-cancel and calendar export, **intake and consent forms signed online**, **visit summaries**, **caregiver (proxy) access**, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance with **saved cards and payment plans**, documents, PHQ-9/GAD-7 check-ins, push / email / **text** notifications with per-patient preferences.
 
-**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, **signed SOAP notes with templates and amendments**), **lab orders and result tracking**, **tasks**, **provider availability**, practice-wide **documents with a review queue**, day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist. **Single sign-on**, account lockout and idle sign-out for staff.
+**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, **signed SOAP notes with templates and amendments**), **lab orders and result tracking**, **tasks**, **provider availability**, practice-wide **documents with a review queue**, day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist. **Single sign-on**, account lockout and idle sign-out for staff. **Kanban task board** with drag and drop, and **workforce management**: team shift schedule, time clock, timesheets with approval and payroll export, and time-off requests with PTO balances.
 
 **Production readiness (v4.2)**: shared rate limiting (Postgres or Redis), documents in S3-compatible storage with ClamAV virus scanning, structured logs and Sentry error reports, Playwright browser tests with accessibility checks in CI, an uptime workflow, a data-retention job, and a [HIPAA compliance checklist](docs/COMPLIANCE.md).
 
@@ -178,8 +178,10 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
 | `/admin/patients/:id` | Appointments, visit log, prescriptions, allergies and clinical notes |
 | `/admin/patients` | Patient search + pagination |
-| `/admin/tasks` | My tasks, all open tasks, completed (`?patientId=` filters to one patient) |
-| `/admin/availability` | Providers' weekly hours, time off and online-booking settings |
+| `/admin/tasks` | Kanban board (To do, In progress, Waiting, Done): My board, Team board, Completed list (`?patientId=` filters to one patient) |
+| `/admin/my-schedule` | Everyone: my shifts this week, hours worked, PTO balance, time-off requests, my time entries |
+| `/admin/workforce` | Admin/manager: team schedule (`?tab=schedule`), time-off approvals and PTO allowances (`tab=leave`), timesheets with approval and CSV export (`tab=timesheets`) |
+| `/admin/availability` | Bookable hours, time off and online-booking settings: admins, managers, clinicians and nurses set their own; admins and managers set anyone's |
 | `/admin/lab-orders` | Open lab orders practice-wide, overdue flagged |
 | `/admin/documents` | Every patient's documents; "Needs review" queue for patient uploads and signed forms |
 | `/admin/schedule` | Day / week agenda with provider filter |
@@ -233,6 +235,8 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | Mark specimens collected, enter results, sign notes | ✅ | ✅ | ✅ | — | — | — |
 | Tasks (create, complete, reassign) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit any provider's availability | ✅ | own | own | — | — | ✅ |
+| Own schedule, clock in/out, request time off | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Build shifts, approve time off and timesheets, payroll export | ✅ | — | — | — | — | ✅ |
 | Review patient uploads, grant caregiver access | ✅ | ✅ | ✅ | ✅ | — | ✅ |
 | Delete patients, manage staff, audit log, settings, backups | ✅ | — | — | — | — | — |
 
@@ -371,6 +375,9 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 9. **Tasks**: assign follow-ups to a person or a role, with due dates; "My tasks" is on the dashboard
 10. **Availability**: weekly hours per location and visit type, time off, slot length, and whether patients can book online
 11. **Documents**: every patient's files with a **Needs review** queue for patient uploads and signed forms
+12. **Task board**: drag cards between To do, In progress, Waiting and Done (or use each card's "Move to" menu on touch screens and with a keyboard)
+13. **My schedule** (everyone): this week's shifts, scheduled vs. worked hours, PTO left, time-off requests (planned leave needs 14 days' notice; sick leave can be same-day), and a **Clock in / Clock out** button in the top bar
+14. **Workforce** (admin and manager): build the week's shifts per person and location, copy last week, approve or deny time off, set PTO allowances, review timesheets (overtime over 40 h/week, scheduled vs. worked), correct entries, approve weeks (locks them) and export a payroll CSV
 
 ---
 
@@ -411,6 +418,15 @@ Point a DNS A record for `DOMAIN` at the server first. Copy the `backups` volume
 
 The app is a Progressive Web App: in Chrome/Edge (desktop or Android) use **Install app** on the landing page or the browser's install icon; on iPhone/iPad use **Share → Add to Home Screen**. The service worker caches only build assets and the offline screen, never patient data. Publishing to the App Store / Play Store means wrapping it with a tool like Capacitor; the codebase doesn't need to change.
 
+## Workforce rules
+
+- Weeks run Monday to Sunday in `PRACTICE_TIMEZONE`; shift times are wall-clock times there, so copying a week across a daylight-saving change keeps 9:00 at 9:00.
+- Shifts can't overlap for the same person, can't be longer than 16 hours, and can't fall on approved time off.
+- Time off is requested in whole days; only weekdays count against PTO. PTO, unpaid and other leave need **14 days' notice**; sick leave can start today (or be recorded up to 7 days back). Requests can't exceed the remaining PTO balance (allowance minus approved and pending days). Approving leave also blocks the person's online booking for those days.
+- Nobody approves their own time off or timesheet.
+- Hours = clock-out − clock-in − unpaid break. Over 40 hours in a week counts as overtime. An overnight entry counts toward the day it started.
+- Approving a week locks its entries; managers can correct entries in unapproved weeks, and every correction is in the audit log with the old values.
+
 ## Browser tests (Playwright)
 
 ```bash
@@ -422,7 +438,7 @@ npx playwright install chromium                # first time only
 npm run test:e2e
 ```
 
-The tests cover booking, forms, check-in, caregiver switching, Spanish, signing and amending notes, the review queue, role restrictions and account lockout, and run axe accessibility checks (WCAG 2.2 AA, serious and critical issues fail the test). CI runs them on every push.
+The tests cover booking, forms, check-in, caregiver switching, Spanish, signing and amending notes, the review queue, role restrictions, account lockout, dragging tasks on the board, time-off rules, the time clock, shift building, timesheet approval and export, and the landing page, and run axe accessibility checks (WCAG 2.2 AA, serious and critical issues fail the test). CI runs them on every push.
 
 ## Monitoring and operations
 

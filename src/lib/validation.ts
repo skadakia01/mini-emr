@@ -89,6 +89,7 @@ export const staffUpdateSchema = z.object({
   unlock: z.literal(true),
   selfBookable: z.boolean(),
   slotMinutes: z.number().int().min(10).max(120),
+  ptoDaysPerYear: z.number().min(0).max(60),
 }).partial()
 
 export const profileSchema = z.object({ phone: optionalText(30), address: optionalText(300) })
@@ -294,8 +295,10 @@ export const taskCreateSchema = z
     urgent: z.boolean().default(false),
   })
   .refine((t) => t.assigneeId || t.assigneeRole, "Assign the task to a person or a role")
+export const TASK_STATUSES = ["OPEN", "IN_PROGRESS", "BLOCKED", "DONE"] as const
 export const taskUpdateSchema = z.object({
-  status: z.enum(["OPEN", "DONE"]),
+  status: z.enum(TASK_STATUSES),
+  position: z.number().finite(),
   assigneeId: z.number().int().positive().nullable(),
   assigneeRole: z.enum(ROLES).nullable(),
   dueAt: optionalDate,
@@ -359,3 +362,36 @@ export const notificationPrefsSchema = z.object({
 
 export const paymentPlanSchema = z.object({ installments: z.number().int().min(2).max(12), paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9]+$/) })
 export const savedCardPaySchema = z.object({ paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9]+$/) })
+
+// ── v4.3 workforce ─────────────────────────────────────────────────────────
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+export const shiftSchema = z
+  .object({
+    staffId: z.number().int().positive(),
+    startsAt: z.coerce.date(),
+    endsAt: z.coerce.date(),
+    locationId: z.number().int().positive().nullish(),
+    note: optionalText(200),
+  })
+  .refine((s) => s.startsAt < s.endsAt, "The shift must end after it starts")
+  .refine((s) => +s.endsAt - +s.startsAt <= 16 * 3600_000, "Shifts can be at most 16 hours")
+export const copyWeekSchema = z.object({ from: day, to: day })
+export const leaveRequestSchema = z.object({
+  type: z.enum(["PTO", "SICK", "UNPAID", "OTHER"]),
+  startDate: day,
+  endDate: day,
+  reason: optionalText(500),
+})
+export const leaveActionSchema = z.object({ action: z.enum(["approve", "deny", "cancel"]), note: optionalText(500) })
+export const clockSchema = z.object({ action: z.enum(["in", "out"]), breakMinutes: z.number().int().min(0).max(240).default(0), note: optionalText(200) })
+export const timeEntrySchema = z
+  .object({
+    staffId: z.number().int().positive(),
+    clockIn: z.coerce.date(),
+    clockOut: z.coerce.date().nullable(),
+    breakMinutes: z.number().int().min(0).max(240).default(0),
+    note: optionalText(200),
+  })
+  .refine((e) => !e.clockOut || e.clockOut > e.clockIn, "Clock-out must be after clock-in")
+  .refine((e) => !e.clockOut || +e.clockOut - +e.clockIn <= 24 * 3600_000, "An entry can be at most 24 hours")
+export const timesheetApprovalSchema = z.object({ staffId: z.number().int().positive(), weekStart: day })

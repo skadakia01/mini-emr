@@ -97,3 +97,37 @@ test("error reports: Sentry DSN parsing and PII scrubbing", () => {
   assert.equal(parseDsn("not a dsn"), null)
   assert.equal(scrub("Failed for mark@example.com phone 4155550100"), "Failed for [email] phone [number]")
 })
+
+// ── v4.3 workforce ───────────────────────────────────────────────────────────
+import { addDays as addDay, dayStart, leaveNoticeError, mondayOf, summarizeWeek, weekRange, workingDays } from "./workforce"
+
+test("workforce: weeks start Monday in the practice zone", () => {
+  assert.equal(mondayOf("2026-12-03"), "2026-11-30") // Thursday
+  assert.equal(mondayOf("2026-12-06"), "2026-11-30") // Sunday
+  assert.equal(mondayOf("2026-11-30"), "2026-11-30")
+  assert.equal(addDay("2026-12-31", 1), "2027-01-01")
+  const w = weekRange("2026-11-30", "America/Chicago")
+  assert.equal(w.from.toISOString(), "2026-11-30T06:00:00.000Z")
+  assert.equal(w.to.toISOString(), "2026-12-07T06:00:00.000Z")
+  assert.equal(dayStart("2026-03-09", "America/New_York").toISOString(), "2026-03-09T04:00:00.000Z") // after DST
+})
+
+test("workforce: leave needs 14 days notice except sick leave; working days skip weekends", () => {
+  assert.match(leaveNoticeError("PTO", "2026-12-10", "2026-12-11", "2026-12-03")!, /at least 14 days/)
+  assert.equal(leaveNoticeError("PTO", "2026-12-17", "2026-12-18", "2026-12-03"), null)
+  assert.equal(leaveNoticeError("SICK", "2026-12-03", "2026-12-03", "2026-12-03"), null)
+  assert.match(leaveNoticeError("PTO", "2026-12-20", "2026-12-18", "2026-12-03")!, /before the start/)
+  assert.equal(workingDays("2026-12-04", "2026-12-08"), 3) // Fri, Mon, Tue
+})
+
+test("workforce: hours per day, breaks, open entries and overtime", () => {
+  const tz = "UTC"
+  const days = weekRange("2026-11-30", tz).days
+  const h = (day: string, start: number, end: number | null, br = 0) => ({ clockIn: new Date(`${day}T${String(start).padStart(2, "0")}:00:00Z`), clockOut: end === null ? null : new Date(`${day}T${String(end).padStart(2, "0")}:00:00Z`), breakMinutes: br })
+  const s = summarizeWeek([h("2026-11-30", 8, 18, 30), h("2026-12-01", 8, 18, 30), h("2026-12-02", 8, 18, 30), h("2026-12-03", 8, 18, 30), h("2026-12-04", 8, 13)], days, tz)
+  assert.equal(s.byDay["2026-11-30"], 570)
+  assert.equal(s.total, 570 * 4 + 300)
+  assert.equal(s.overtime, s.total - 2400)
+  const open = summarizeWeek([h("2026-12-01", 9, null)], days, tz, new Date("2026-12-01T11:30:00Z"))
+  assert.equal(open.total, 150)
+})

@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.3.0 — 2026-12-03
+
+### Added
+- **Enterprise landing page**: platform modules, the patient journey from booking to payment, solutions by role, a security and compliance section, integrations and standards, deployment options (managed cloud, your own cloud, enterprise), plans, an expanded FAQ and a multi-column footer. Every claim describes what the product does today (no invented customers, numbers or prices).
+- **Kanban task board** for every role: To do, In progress, Waiting and Done columns with drag and drop between and within columns, a "Move to" menu for keyboard and touch users, urgent and overdue highlighting, and My board / Team board / Completed views.
+- **Own availability for admins and managers** (alongside clinicians and nurses); managers can still edit anyone's.
+- **Team schedule** (admins and managers): weekly grid of shifts per person and location, add/edit/delete shifts, copy last week, approved time off shown in the grid, staff notified when shifts are added.
+- **My schedule** for all staff: the week's shifts, scheduled vs. worked hours, PTO balance, time-off requests and own time entries.
+- **Time off and PTO**: requests need 14 days' notice (sick leave can be same-day), weekdays only, checked against a yearly PTO allowance per person; managers approve or deny with a note; approved leave blocks online booking.
+- **Time clock and timesheets**: clock in/out from the top bar with unpaid breaks; managers see everyone's hours by day, scheduled vs. worked and overtime past 40 h, correct entries (audited), approve weeks (locks them) and export a payroll CSV.
+
+### Fixed
+- Secondary grey text was slightly under WCAG AA contrast on grey backgrounds (table headers, tab bars) across the app; the muted text color is now darker in light mode.
+- The 4.2.0 toast-contrast fix targeted the wrong selector and had no effect; success/error toast text now meets WCAG AA.
+
+### Upgrade notes
+- Run `npx prisma migrate deploy` (new task statuses and the Shift, LeaveRequest, TimeEntry and TimesheetApproval tables). Everyone starts with 15 PTO days a year; change it under Workforce → Time off.
+- Set `PRACTICE_TIMEZONE` correctly: it defines the workweek and the times shown on schedules and timesheets.
+
 ## 4.2.0 — 2026-12-03
 
 ### Added: staff

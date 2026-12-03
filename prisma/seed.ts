@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { addDays as addDay, dayOf, dayStart, mondayOf, workingDays } from "../src/lib/workforce"
 
 const prisma = new PrismaClient()
 
@@ -40,6 +41,7 @@ async function main() {
   await prisma.task.deleteMany()
   await prisma.patient.deleteMany() // cascades appointments, prescriptions, allergies, tokens, requests, lab orders, forms, proxies, plans
   await prisma.rateLimit.deleteMany()
+  await prisma.timesheetApproval.deleteMany()
   await prisma.staff.deleteMany()
   await prisma.waitlistSignup.deleteMany()
   await prisma.telehealthSignal.deleteMany()
@@ -66,7 +68,7 @@ async function main() {
   ])
 
   const staffPassword = await bcrypt.hash("Staff123!", 12)
-  const [, clinician, , nurse] = await Promise.all([
+  const [admin, clinician, frontDesk, nurse, biller, manager] = await Promise.all([
     prisma.staff.create({ data: { name: "Alex Admin", email: "admin@mini-emr.dev", role: "ADMIN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Dr. Casey Clinician", email: "clinician@mini-emr.dev", role: "CLINICIAN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Frankie FrontDesk", email: "frontdesk@mini-emr.dev", role: "FRONT_DESK", password: staffPassword } }),
@@ -278,9 +280,48 @@ async function main() {
     data: [
       { title: "Call Mark about his A1c trend", details: "A1c 6.1 → discuss diet and recheck in 3 months.", patientId: first.id, assigneeId: clinician.id, dueAt: new Date(Date.now() + day), createdById: clinician.id },
       { title: "Verify Lisa's new insurance card", patientId: lisa.id, assigneeRole: "FRONT_DESK", dueAt: new Date(Date.now() + 2 * day), createdById: clinician.id },
-      { title: "TSH result overdue from lab", patientId: first.id, assigneeRole: "NURSE", urgent: true, createdById: clinician.id },
+      { title: "TSH result overdue from lab", patientId: first.id, assigneeRole: "NURSE", urgent: true, status: "IN_PROGRESS", position: 1000, createdById: clinician.id },
+      { title: "Prior authorization for cardiology referral", patientId: first.id, assigneeId: biller.id, status: "BLOCKED", details: "Waiting on Blue Shield to respond.", position: 1000, createdById: clinician.id },
+      { title: "Restock flu vaccine fridge", assigneeRole: "NURSE", position: 2000, createdById: manager.id },
+      { title: "Send November no-show report", assigneeId: manager.id, status: "DONE", completedAt: new Date(Date.now() - 2 * day), completedById: manager.id, createdById: admin.id },
     ],
   })
+
+  // ── v4.3 workforce demo ────────────────────────────────────────────────────
+  // Weekday shifts this week and next (practice time zone), last week's clocked hours (approved for
+  // the front desk), and time-off requests in each state.
+  const tz = process.env.PRACTICE_TIMEZONE ?? "America/New_York"
+  const todayDay = dayOf(new Date(), tz)
+  const thisMonday = mondayOf(todayDay)
+  const at = (d: string, hour: number, minute = 0) => new Date(+dayStart(d, tz) + (hour * 60 + minute) * 60_000)
+  const pattern: [number, number, number][] = [[clinician.id, 8, 17], [nurse.id, 7, 15], [frontDesk.id, 8, 16], [biller.id, 9, 17], [manager.id, 9, 17]]
+  for (let w = -1; w <= 1; w++) {
+    for (let i = 0; i < 5; i++) {
+      const d = addDay(thisMonday, w * 7 + i)
+      await prisma.shift.createMany({
+        data: pattern.map(([staffId, start, end]) => ({ staffId, startsAt: at(d, start), endsAt: at(d, end), locationId: downtown.id, createdById: manager.id })),
+      })
+      // Clocked time for past days: a few minutes either side of the shift, 30 min lunch.
+      if (d < todayDay) {
+        await prisma.timeEntry.createMany({
+          data: pattern.map(([staffId, start, end], k) => ({ staffId, clockIn: at(d, start, -3 + k), clockOut: at(d, end + (staffId === clinician.id && i === 2 ? 2 : 0), 4 - k), breakMinutes: 30 })),
+        })
+      }
+    }
+  }
+  await prisma.timesheetApproval.create({ data: { staffId: frontDesk.id, weekStart: new Date(`${addDay(thisMonday, -7)}T00:00:00Z`), approvedById: manager.id } })
+  const leave = (staffId: number, type: "PTO" | "SICK", start: string, end: string, status: "PENDING" | "APPROVED", reason?: string) =>
+    prisma.leaveRequest.create({
+      data: {
+        staffId, type, startDate: new Date(`${start}T00:00:00Z`), endDate: new Date(`${end}T00:00:00Z`), days: workingDays(start, end), reason, status,
+        ...(status === "APPROVED" && { decidedById: manager.id, decidedAt: new Date() }),
+      },
+    })
+  await leave(frontDesk.id, "PTO", addDay(thisMonday, 21), addDay(thisMonday, 25), "PENDING", "Family trip")
+  await leave(clinician.id, "PTO", addDay(thisMonday, 28), addDay(thisMonday, 29), "PENDING", "Conference")
+  const approvedLeave = await leave(nurse.id, "PTO", addDay(thisMonday, 35), addDay(thisMonday, 36), "APPROVED")
+  const off = await prisma.timeOff.create({ data: { staffId: nurse.id, startsAt: dayStart(addDay(thisMonday, 35), tz), endsAt: dayStart(addDay(thisMonday, 37), tz), reason: "PTO (approved)" } })
+  await prisma.leaveRequest.update({ where: { id: approvedLeave.id }, data: { timeOffId: off.id } })
 
   // A patient upload waiting in the review queue (1×1 PNG).
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
