@@ -40,7 +40,7 @@ export default async function AppointmentsPage() {
   }, {})
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+    <div className="space-y-6">
       {/* Header */}
       <div className="mb-8">
         <Link
@@ -55,7 +55,7 @@ export default async function AppointmentsPage() {
             <Calendar className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-foreground">Upcoming Appointments</h1>
+            <h1 className="text-2xl font-bold text-foreground">Upcoming Appointments</h1>
             <p className="text-sm text-muted-foreground">Next 3 months · {expanded.length} occurrence{expanded.length !== 1 ? "s" : ""}</p>
           </div>
           <a

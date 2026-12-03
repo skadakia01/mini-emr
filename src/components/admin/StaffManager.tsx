@@ -16,7 +16,10 @@ type Member = { id: number; name: string; email: string; role: Role; active: boo
 const ROLE_HELP: Record<Role, string> = {
   ADMIN: "Everything, including staff and audit log",
   CLINICIAN: "Patients, prescriptions, clinical notes, refills",
-  FRONT_DESK: "Patients and scheduling; no clinical notes or prescribing",
+  NURSE: "Patients, scheduling, vitals, labs, clinical notes, video visits; no prescribing",
+  FRONT_DESK: "Patients, scheduling and billing; no clinical notes or prescribing",
+  BILLER: "Billing, invoices, claims and insurance; read-only demographics",
+  MANAGER: "Scheduling, reports, locations and waitlist; billing read-only; no clinical",
 }
 
 export default function StaffManager({ staff, meId }: { staff: Member[]; meId: number }) {

@@ -68,6 +68,9 @@ async function main() {
     prisma.staff.create({ data: { name: "Alex Admin", email: "admin@mini-emr.dev", role: "ADMIN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Dr. Casey Clinician", email: "clinician@mini-emr.dev", role: "CLINICIAN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Frankie FrontDesk", email: "frontdesk@mini-emr.dev", role: "FRONT_DESK", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Nico Nurse, RN", email: "nurse@mini-emr.dev", role: "NURSE", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Billie Biller", email: "billing@mini-emr.dev", role: "BILLER", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Morgan Manager", email: "manager@mini-emr.dev", role: "MANAGER", password: staffPassword } }),
   ])
 
   for (const user of data.users) {

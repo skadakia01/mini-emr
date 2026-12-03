@@ -4,7 +4,7 @@ import { actorOf, audit, parseBody, parseId, requireStaff } from "@/lib/api"
 import { insuranceUpdateSchema } from "@/lib/validation"
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { staff, denied } = await requireStaff("patient:write")
+  const { staff, denied } = await requireStaff("billing:write")
   if (denied) return denied
   const id = parseId((await params).id)
   const { data, error } = await parseBody(request, insuranceUpdateSchema)

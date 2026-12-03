@@ -4,9 +4,9 @@ A full-stack Electronic Medical Records system with a **patient portal** and a *
 
 **Landing page** (`/`): product overview, coming-soon waitlist, links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
 
-**Patient portal** (`/login`): dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance, documents, PHQ-9/GAD-7 check-ins, push notifications.
+**Patient portal** (`/login`): sidebar layout matching the staff console (slide-out menu on phones); dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance, documents, PHQ-9/GAD-7 check-ins, push notifications.
 
-**Staff console** (`/admin`): individual logins with Admin / Clinician / Front desk roles; sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist.
+**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist.
 
 ---
 
@@ -98,6 +98,7 @@ prisma/
 - **Route groups** — `(portal)` groups patient pages under a shared authenticated layout while keeping `/` at the root.
 - **Recurring schedule expansion** — `schedule-utils.ts` expands WEEKLY / BIWEEKLY / MONTHLY appointments and prescriptions into individual occurrences between `now` and `now + 3 months`. This runs server-side at render time — no cron jobs needed.
 - **Dual auth** — patients use NextAuth JWT (email + password); admins use a separate signed session cookie. See [Security](#security).
+- **Matching layouts** — `AdminShell` (staff) and `PortalShell` (patients) use the same sidebar, top bar and `max-w-7xl` content area, so both sides look and behave alike. Pages don't add their own outer padding; the shell does.
 - **Proxy** — `src/proxy.ts` does fast redirects for signed-out users; route handlers and pages re-check authorization themselves.
 
 ---
@@ -133,7 +134,12 @@ Seeded staff (password `Staff123!` for all):
 |---|---|
 | Admin | admin@mini-emr.dev |
 | Clinician | clinician@mini-emr.dev |
+| Nurse | nurse@mini-emr.dev |
 | Front desk | frontdesk@mini-emr.dev |
+| Biller | billing@mini-emr.dev |
+| Practice manager | manager@mini-emr.dev |
+
+Sign in as each one to see how the console changes: the sidebar, buttons and chart tabs only show what that role is allowed to do.
 
 Password-reset emails are printed to the dev server console unless `RESEND_API_KEY` is set.
 
@@ -185,24 +191,40 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 
 ## Roles
 
-| Permission | Admin | Clinician | Front desk |
-|---|:-:|:-:|:-:|
-| View / register / edit patients, send reset links | ✅ | ✅ | ✅ |
-| Schedule appointments, record visit status | ✅ | ✅ | ✅ |
-| Prescribe, see and write clinical notes and allergies | ✅ | ✅ | — |
-| Approve / deny refill requests | ✅ | ✅ | — |
-| Problems, vitals, labs (read and write) | ✅ | ✅ | — |
-| Secure messaging inbox | ✅ | ✅ | ✅ |
-| Documents (view, upload) | ✅ | ✅ | ✅ |
-| Billing, invoices, payments | ✅ | — | ✅ |
-| Join video visits | ✅ | ✅ | — |
-| Immunizations, screenings, FHIR export | ✅ | ✅ | — |
-| Locations, reports | ✅ | — | — |
-| Settings, backups, audit export/verify | ✅ | — | — |
-| Insurance claims | ✅ | — | ✅ |
-| Delete patients, manage staff, read audit log | ✅ | — | — |
+| Role | Who it's for | In short |
+|---|---|---|
+| **Admin** | Practice owner / IT | Everything, including staff, settings, backups and the audit log |
+| **Clinician** | Physicians, NPs, PAs | Full chart, prescribing, refill decisions, video visits; no billing |
+| **Nurse** | RNs, LPNs, medical assistants | Full chart (vitals, labs, notes), scheduling, video visits; **cannot prescribe or approve refills** |
+| **Front desk** | Reception | Registration, scheduling, documents, billing and insurance; no clinical data |
+| **Biller** | Billing staff / coders | Invoices, payments, insurance, claims; **read-only** demographics, no clinical data |
+| **Practice manager** | Operations lead | Scheduling, reports, locations, waitlist; billing read-only; no clinical data or staff admin |
 
-Defined once in `PERMISSIONS` (`src/lib/staff-session.ts`) and enforced in every route handler; the UI hides what a role can't do. Allergies are visible to every role because they're a safety signal.
+| Permission | Admin | Clinician | Nurse | Front desk | Biller | Manager |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| View patients and allergies | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Register / edit patients, send reset links | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| Schedule appointments, record visit status | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| Clinical notes, problems, vitals, labs, immunizations, screenings, FHIR | ✅ | ✅ | ✅ | — | — | — |
+| Join video visits | ✅ | ✅ | ✅ | — | — | — |
+| Prescribe (allergy-checked) | ✅ | ✅ | — | — | — | — |
+| Approve / deny refill requests | ✅ | ✅ | — | — | — | — |
+| Secure messaging inbox | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| View documents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Upload / delete documents | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| View billing and A/R | ✅ | — | — | ✅ | ✅ | ✅ |
+| Invoices, payments, insurance policies, claims | ✅ | — | — | ✅ | ✅ | — |
+| Reports, locations, waitlist | ✅ | — | — | — | — | ✅ |
+| Delete patients, manage staff, audit log, settings, backups | ✅ | — | — | — | — | — |
+
+How it works:
+
+- Permissions live in one place: `PERMISSIONS` in `src/lib/staff-session.ts`, built from small role groups (`CLINICAL`, `PRESCRIBERS`, `OPERATIONS`, `BILLING`). Role names and labels live in `src/config/roles.ts`.
+- **Enforced on the server.** Every API route calls `requireStaff("permission")` and every page calls `requireStaffPage(...)`. Hiding buttons in the UI is only a convenience, not the protection.
+- Role changes take effect on the next request because the role is read from the database each time, not stored in the session cookie.
+- Allergies are visible to every role because they're a safety signal.
+- Push notifications: new patient messages go to clinical and front-desk staff; urgent screening results go to Admin, Clinician and Nurse.
+- **Adding a role:** add it to `enum StaffRole` in `prisma/schema.prisma`, create a migration (see Development Notes), add a label to `ROLE_LABEL` and a description to `ROLE_HELP` in `StaffManager.tsx`, then add it to the right groups in `PERMISSIONS`. The staff form and validation pick it up automatically. Add a line to the permission test in `src/lib/core.test.ts`.
 
 ## Security
 
@@ -297,7 +319,8 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 
 ### Patient Portal
 
-1. **Login** (`/`): email + password, with **Forgot password?** emailing a 1-hour single-use reset link
+1. **Navigation**: a left sidebar like the staff console's (Home, Visits, Medications, Health record, Messages with unread count, Check-ins, Documents, Billing), with your profile, theme toggle and sign-out at the bottom. On phones it opens from the ☰ button. The top bar has a **Message care team** shortcut.
+1. **Login** (`/login`): email + password, with **Forgot password?** emailing a 1-hour single-use reset link
 2. **Dashboard**: greeting, week-ahead stats, upcoming visits and refills, contact card with allergies
 3. **Appointments**: every visit for the next 3 months with time range and status; **Cancel visit** (24h+ notice, one date only); **Add to calendar** (.ics, cancelled visits excluded)
 4. **Prescriptions**: refill dates per medication, "Due soon" flags, **Request refill** with an optional note and live request status
@@ -308,7 +331,7 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 1. **Login** (`/admin/login`): personal email + password, 8h session
 2. **Dashboard**: today's visits with one-click status (completed / no-show / cancelled), pending refill requests to approve or deny, week ahead, no-show rate, recent activity, and server-side patient search with pagination
 3. **Patient detail**: allergy banner, then tabs for **Appointments** (series with duration), **Visits** (per-date status log, unrecorded past visits flagged), **Prescriptions** (allergy-checked), **Clinical** (allergies + append-only notes); send a password-reset link
-4. **Staff** (Admin): add people, change roles, reset passwords, deactivate (instant sign-out)
+4. **Staff** (Admin): add people, pick one of six roles (each with a one-line description of what it can do), change roles, reset passwords, deactivate (instant sign-out)
 5. **Audit log** (Admin): filter by actor, action, and record type
 6. **My account**: change your password (keeps this session, ends the others)
 
@@ -356,4 +379,5 @@ The app is a Progressive Web App: in Chrome/Edge (desktop or Android) use **Inst
 - **Turbopack** config includes `root: __dirname` to prevent it from scanning parent directories with lockfiles
 - **`prisma.config.ts`** disables Prisma's automatic `.env` loading, so it imports `dotenv/config` itself
 - **Dark mode** — colors use shadcn theme tokens (`bg-card`, `text-muted-foreground`, …); avoid raw `gray-*`/`white` classes in new UI
+- **Changing a Prisma enum**: `prisma migrate dev` won't run non-interactively when it shows a warning. Generate the SQL with `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/<timestamp>_name/migration.sql`, then run `npx prisma migrate deploy`.
 - **shadcn/ui v4** (Base UI) has slightly different APIs than the shadcn docs suggest: `Select` uses `null` (not `undefined`) as the controlled-but-empty value; `Button` has no `asChild`

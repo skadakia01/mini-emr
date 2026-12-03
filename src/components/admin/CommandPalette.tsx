@@ -11,7 +11,7 @@ type Item = { key: string; label: string; hint?: string; icon: typeof User; run:
 
 export default function CommandPalette({
   open, onOpenChange, nav, onNewPatient,
-}: { open: boolean; onOpenChange: (o: boolean) => void; nav: NavItem[]; onNewPatient: () => void }) {
+}: { open: boolean; onOpenChange: (o: boolean) => void; nav: NavItem[]; onNewPatient?: () => void }) {
   const router = useRouter()
   const [q, setQ] = useState("")
   const [hits, setHits] = useState<Hit[]>([])
@@ -40,7 +40,7 @@ export default function CommandPalette({
     ...nav
       .filter((n) => !term || n.label.toLowerCase().includes(term))
       .map((n) => ({ key: n.href, label: `Go to ${n.label}`, icon: ArrowRight, run: () => go(n.href) })),
-    ...(!term || "new patient".includes(term) ? [{ key: "new", label: "New patient", icon: Plus, run: onNewPatient }] : []),
+    ...(onNewPatient && (!term || "new patient".includes(term)) ? [{ key: "new", label: "New patient", icon: Plus, run: onNewPatient }] : []),
   ]
 
   function onKeyDown(e: React.KeyboardEvent) {

@@ -28,9 +28,9 @@ export default async function AccessLogPage() {
   const staff = new Map((await prisma.staff.findMany({ where: { id: { in: staffIds } }, select: { id: true, name: true, role: true } })).map((s) => [`staff:${s.id}`, s]))
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-foreground">Who accessed my record</h1>
+        <h1 className="text-2xl font-bold text-foreground">Who accessed my record</h1>
         <p className="text-sm text-muted-foreground">Every time a member of staff opens your chart or a document, it&apos;s recorded here. Questions? Send us a message.</p>
       </div>
       {rows.length === 0 ? <p className="bg-card border border-border rounded-2xl p-10 text-center text-sm text-muted-foreground">No staff access recorded yet.</p> : (

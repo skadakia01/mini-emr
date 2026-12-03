@@ -19,7 +19,7 @@ const ICONS = {
 }
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
 
-export default function AdminShell({ name, role, nav, children }: { name: string; role: Role; nav: NavItem[]; children: React.ReactNode }) {
+export default function AdminShell({ name, role, nav, canAddPatient, children }: { name: string; role: Role; nav: NavItem[]; canAddPatient: boolean; children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [drawer, setDrawer] = useState(false)
@@ -138,17 +138,19 @@ export default function AdminShell({ name, role, nav, children }: { name: string
           <Search className="w-4 h-4" /> <span className="truncate">Search patients or jump to…</span>
           <kbd className="ml-auto hidden sm:inline rounded border border-border px-1.5 text-[10px] font-medium">⌘K</kbd>
         </button>
-        <button
-          onClick={() => setNewPatient(true)}
-          className="ml-auto inline-flex items-center gap-2 bg-primary hover:opacity-90 text-primary-foreground text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition-opacity"
-        >
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New patient</span>
-        </button>
+        {canAddPatient && (
+          <button
+            onClick={() => setNewPatient(true)}
+            className="ml-auto inline-flex items-center gap-2 bg-primary hover:opacity-90 text-primary-foreground text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition-opacity"
+          >
+            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New patient</span>
+          </button>
+        )}
       </header>
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 print:p-0 print:max-w-none">{children}</main>
 
-      <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onNewPatient={() => { setPalette(false); setNewPatient(true) }} />
+      <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onNewPatient={canAddPatient ? () => { setPalette(false); setNewPatient(true) } : undefined} />
       <Dialog open={newPatient} onOpenChange={(o) => setNewPatient(o)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>Add New Patient</DialogTitle></DialogHeader>

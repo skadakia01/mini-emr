@@ -26,5 +26,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ...(can(staff.role, "waitlist:read") ? [{ href: "/admin/waitlist", label: "Waitlist", icon: "waitlist" as const }] : []),
   ]
 
-  return <AdminShell name={staff.name} role={staff.role} nav={nav}>{children}</AdminShell>
+  return <AdminShell name={staff.name} role={staff.role} nav={nav} canAddPatient={can(staff.role, "patient:write")}>{children}</AdminShell>
 }

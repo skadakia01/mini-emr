@@ -24,11 +24,11 @@ export default async function PatientThreadPage({ params }: { params: Promise<{ 
   if (thread.unreadByPatient) await prisma.messageThread.update({ where: { id: thread.id }, data: { unreadByPatient: false } })
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+    <div className="max-w-3xl space-y-5">
       <Link href="/messages" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ChevronLeft className="w-4 h-4" /> Messages
       </Link>
-      <h1 className="text-xl font-bold text-foreground">{thread.subject}</h1>
+      <h1 className="text-2xl font-bold text-foreground">{thread.subject}</h1>
       <div className="bg-card border border-border rounded-2xl p-4 sm:p-6">
         <Conversation messages={thread.messages} me="PATIENT" patientName={`${patient.firstName} ${patient.lastName}`} />
       </div>

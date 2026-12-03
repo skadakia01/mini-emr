@@ -23,10 +23,10 @@ export default async function HealthPage() {
   const card = "bg-card border border-border rounded-2xl shadow-sm p-5 break-inside-avoid"
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <h1 className="text-xl font-bold text-foreground">Health record</h1>
+          <h1 className="text-2xl font-bold text-foreground">Health record</h1>
           <p className="text-sm text-muted-foreground">{patient.firstName} {patient.lastName}{patient.dateOfBirth && ` · DOB ${format(patient.dateOfBirth, "MMM d, yyyy")}`}</p>
           <p className="hidden print:block text-xs text-muted-foreground mt-1">Printed from {BRAND.name} on {format(new Date(), "MMM d, yyyy")}</p>
         </div>

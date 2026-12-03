@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.1.0 — 2026-12-03
+
+### Added
+- **Three new staff roles**: **Nurse** (full chart and video visits, no prescribing or refill decisions), **Biller** (billing, insurance and claims; read-only demographics), **Practice manager** (scheduling, reports, locations, waitlist; billing read-only). Seeded as nurse@, billing@ and manager@mini-emr.dev.
+- **Patient portal redesign**: sidebar layout matching the staff console, every portal page in the menu, and a plain greeting header on the dashboard in place of the gradient banner.
+
+### Changed
+- Insurance policies are now edited by billing roles (Admin, Front desk, Biller) instead of anyone who can edit patients.
+- "New patient" is hidden for roles that can't create patients.
+
+### Upgrade notes
+- Run `npx prisma migrate deploy` (adds the new `StaffRole` values). To get the new demo accounts, run `npm run db:seed` (this wipes and reseeds the database).
+
 ## 4.0.0 — 2026-10-06
 
 ### Added

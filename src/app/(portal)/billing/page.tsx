@@ -18,8 +18,8 @@ export default async function PatientBillingPage() {
   ])
   const due = invoices.filter((i) => i.status === "OPEN").reduce((s, i) => s + invoiceTotals(i.lines, i.payments).balanceCents, 0)
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <h1 className="text-xl font-bold text-foreground">Billing & insurance</h1>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-foreground">Billing & insurance</h1>
       <section className="bg-card border border-border rounded-2xl p-6 shadow-sm">
         <p className="text-sm text-muted-foreground">Balance due</p>
         <p className="text-4xl font-bold tabular-nums text-foreground mt-1">{formatCents(due)}</p>

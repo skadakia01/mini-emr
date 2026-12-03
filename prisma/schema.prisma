@@ -24,7 +24,10 @@ enum RefillSchedule {
 enum StaffRole {
   ADMIN
   CLINICIAN
+  NURSE
   FRONT_DESK
+  BILLER
+  MANAGER
 }
 
 // Occurrences without an outcome row are SCHEDULED.

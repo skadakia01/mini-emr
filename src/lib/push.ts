@@ -1,5 +1,6 @@
 import webpush from "web-push"
 import { prisma } from "@/lib/prisma"
+import type { Role } from "@/config/roles"
 
 // Payloads transit Apple/Google/Mozilla push services: never put PHI in them. Generic text + a link only.
 export type PushPayload = { title: string; body: string; url: string; tag?: string }
@@ -37,6 +38,6 @@ export async function sendPush(to: { patientId: number } | { staffIds: number[] 
 }
 
 /** Staff who should hear about patient-initiated activity. */
-export async function staffIdsWith(roles: ("ADMIN" | "CLINICIAN" | "FRONT_DESK")[]) {
+export async function staffIdsWith(roles: Role[]) {
   return (await prisma.staff.findMany({ where: { active: true, role: { in: roles } }, select: { id: true } })).map((s) => s.id)
 }

@@ -26,7 +26,7 @@ export default async function PatientInvoicePage({ params, searchParams }: { par
   const { paid } = await searchParams
   const { balanceCents } = invoiceTotals(invoice.lines, invoice.payments)
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-4">
+    <div className="max-w-3xl space-y-4">
       <div className="print:hidden flex items-center justify-between">
         <Link href="/billing" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="w-4 h-4" /> Billing</Link>
         <PrintButton />

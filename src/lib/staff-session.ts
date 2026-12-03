@@ -8,31 +8,36 @@ import { STAFF_COOKIE, parseStaffToken } from "@/lib/staff-token"
 
 export { STAFF_COOKIE, STAFF_SESSION_TTL, createStaffToken, parseStaffToken, safeEqual } from "@/lib/staff-token"
 
-const ALL = ["ADMIN", "CLINICIAN", "FRONT_DESK"] as const
-const CLINICAL = ["ADMIN", "CLINICIAN"] as const
+const ALL = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "BILLER", "MANAGER"] as const
+// Chart access (notes, vitals, labs, video visits). Nurses chart but don't prescribe.
+const CLINICAL = ["ADMIN", "CLINICIAN", "NURSE"] as const
+const PRESCRIBERS = ["ADMIN", "CLINICIAN"] as const
+// Registration, scheduling and documents: everyone except the biller, who only reads demographics.
+const OPERATIONS = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "MANAGER"] as const
+const BILLING = ["ADMIN", "FRONT_DESK", "BILLER"] as const
 
-// Single source of truth for who may do what. Front desk never sees clinical notes (minimum necessary).
+// Single source of truth for who may do what. Non-clinical roles never see clinical notes (minimum necessary).
 export const PERMISSIONS = {
   "patient:read": ALL,
-  "patient:write": ALL,
+  "patient:write": OPERATIONS,
   "patient:delete": ["ADMIN"],
-  "appointment:write": ALL,
-  "prescription:write": CLINICAL,
+  "appointment:write": OPERATIONS,
+  "prescription:write": PRESCRIBERS,
   "clinical:read": CLINICAL,
   "clinical:write": CLINICAL,
-  "refill:decide": CLINICAL,
+  "refill:decide": PRESCRIBERS,
   "document:read": ALL,
-  "document:write": ALL,
-  "billing:read": ["ADMIN", "FRONT_DESK"],
-  "billing:write": ["ADMIN", "FRONT_DESK"],
+  "document:write": OPERATIONS,
+  "billing:read": [...BILLING, "MANAGER"],
+  "billing:write": BILLING,
   "telehealth:join": CLINICAL,
-  "location:manage": ["ADMIN"],
-  "reports:read": ["ADMIN"],
+  "location:manage": ["ADMIN", "MANAGER"],
+  "reports:read": ["ADMIN", "MANAGER"],
   "message:read": ALL,
   "message:write": ALL,
   "staff:manage": ["ADMIN"],
   "audit:read": ["ADMIN"],
-  "waitlist:read": ["ADMIN"],
+  "waitlist:read": ["ADMIN", "MANAGER"],
   "settings:manage": ["ADMIN"],
   "backup:manage": ["ADMIN"],
 } as const satisfies Record<string, readonly StaffRole[]>

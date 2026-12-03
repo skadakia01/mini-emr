@@ -80,7 +80,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     billing: (
       <div className="space-y-6">
         <section className="space-y-3">
-          <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Insurance</h3>{can(staff.role, "patient:write") && <InsuranceForm endpoint={`/api/patients/${patient.id}/insurance`} />}</div>
+          <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Insurance</h3>{can(staff.role, "billing:write") && <InsuranceForm endpoint={`/api/patients/${patient.id}/insurance`} />}</div>
           <InsuranceList policies={patient.insurancePolicies} />
         </section>
         {canBill && (

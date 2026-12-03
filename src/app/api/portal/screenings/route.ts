@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
         },
       },
     })
-    await sendPush({ staffIds: await staffIdsWith(["ADMIN", "CLINICIAN"]) }, {
+    await sendPush({ staffIds: await staffIdsWith(["ADMIN", "CLINICIAN", "NURSE"]) }, {
       title: "Urgent: patient safety follow-up",
       body: "A screening needs same-day review.",
       url: `/admin/inbox/${thread.id}`,

@@ -11,9 +11,9 @@ export default async function ScreeningsPage() {
   const patient = await requirePatient()
   const history = await prisma.screening.findMany({ where: { patientId: patient.id }, orderBy: { completedAt: "desc" }, take: 10 })
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-foreground">Mental health check-ins</h1>
+        <h1 className="text-2xl font-bold text-foreground">Mental health check-ins</h1>
         <p className="text-sm text-muted-foreground">Short, standard questionnaires your care team uses to track how you&apos;re doing. Your answers go into your record.</p>
       </div>
       <ScreeningForm />

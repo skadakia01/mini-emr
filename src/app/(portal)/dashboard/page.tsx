@@ -21,18 +21,11 @@ export default async function DashboardPage() {
   const upcomingRxs = expandRefills(patient.prescriptions, now, weekEnd)
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <div className="space-y-8">
 
-      {/* Hero banner */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl px-6 py-7 text-white relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,_rgba(255,255,255,0.1)_0%,_transparent_60%)]" />
-        <div className="relative">
-          <p className="text-blue-200 text-sm font-medium mb-1">
-            {format(now, "EEEE, MMMM d, yyyy")}
-          </p>
-          <h1 className="text-2xl font-bold">{greeting}, {patient.firstName}!</h1>
-          <p className="text-blue-100 text-sm mt-1">Here&apos;s your health overview for the week.</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">{greeting}, {patient.firstName}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{format(now, "EEEE, MMMM d, yyyy")} · Your health overview for the week</p>
       </div>
 
       {/* Stats row */}

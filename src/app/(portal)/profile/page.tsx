@@ -12,8 +12,8 @@ export default async function ProfilePage() {
   const patient = await requirePatient()
   const card = "bg-card border border-border rounded-2xl shadow-sm p-6"
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <h1 className="text-xl font-bold text-foreground">My profile</h1>
+    <div className="max-w-3xl space-y-6">
+      <h1 className="text-2xl font-bold text-foreground">My profile</h1>
 
       <section className={card}>
         <h2 className="text-base font-semibold text-foreground mb-4">Personal details</h2>

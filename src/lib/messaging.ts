@@ -26,7 +26,7 @@ export async function postMessage(threadId: number, from: { staffId: number } | 
     )
   }
   if (!isStaff) {
-    await sendPush({ staffIds: await staffIdsWith(["ADMIN", "CLINICIAN", "FRONT_DESK"]) }, {
+    await sendPush({ staffIds: await staffIdsWith(["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK"]) }, {
       title: "New patient message", body: "A patient sent a message.", url: `/admin/inbox/${threadId}`, tag: `thread-${threadId}`,
     })
   }

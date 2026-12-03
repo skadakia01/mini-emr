@@ -37,7 +37,7 @@ export default async function PrescriptionsPage() {
   const rows = Array.from(rxMap.values())
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+    <div className="space-y-6">
       {/* Header */}
       <div className="mb-8">
         <Link
@@ -52,7 +52,7 @@ export default async function PrescriptionsPage() {
             <Pill className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-foreground">Prescriptions</h1>
+            <h1 className="text-2xl font-bold text-foreground">Prescriptions</h1>
             <p className="text-sm text-muted-foreground">Upcoming refills · next 3 months</p>
           </div>
         </div>

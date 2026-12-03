@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { medications } from "@/config/medications"
+import { ROLES } from "@/config/roles"
 
 // "" from empty form inputs means "not set".
 const optionalDate = z.preprocess((v) => (v === "" ? null : v), z.coerce.date().nullish())
@@ -76,12 +77,12 @@ export const noteSchema = z.object({ body: z.string().trim().min(1).max(10_000) 
 export const staffCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   email,
-  role: z.enum(["ADMIN", "CLINICIAN", "FRONT_DESK"]),
+  role: z.enum(ROLES),
   password,
 })
 export const staffUpdateSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  role: z.enum(["ADMIN", "CLINICIAN", "FRONT_DESK"]),
+  role: z.enum(ROLES),
   active: z.boolean(),
   password,
   reset2fa: z.literal(true),
