@@ -11,11 +11,12 @@ import { apiFetch } from "@/lib/client-fetch"
 type S = {
   name: string; addressLine: string; city: string; state: string; zip: string; phone: string | null; email: string | null; website: string | null
   npi: string | null; taxId: string | null; invoiceFooter: string | null; paymentTermsDays: number; require2fa: boolean; updatedAt: string
+  copayCents: number; idleTimeoutMinutes: number
 }
 
 export default function SettingsForm({ settings, hasLogo }: { settings: S; hasLogo: boolean }) {
   const router = useRouter()
-  const [f, setF] = useState({ ...settings, phone: settings.phone ?? "", email: settings.email ?? "", website: settings.website ?? "", npi: settings.npi ?? "", taxId: settings.taxId ?? "", invoiceFooter: settings.invoiceFooter ?? "" })
+  const [f, setF] = useState({ ...settings, phone: settings.phone ?? "", email: settings.email ?? "", website: settings.website ?? "", npi: settings.npi ?? "", taxId: settings.taxId ?? "", invoiceFooter: settings.invoiceFooter ?? "", copayDollars: (settings.copayCents / 100).toFixed(2) })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
   const field = (k: keyof typeof f, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -29,9 +30,12 @@ export default function SettingsForm({ settings, hasLogo }: { settings: S; hasLo
     e.preventDefault()
     setBusy(true)
     try {
-      const { updatedAt: _u, ...body } = f
+      const { updatedAt: _u, copayDollars, ...body } = f
       void _u
-      await apiFetch("/api/settings", "PATCH", { ...body, paymentTermsDays: Number(f.paymentTermsDays) })
+      await apiFetch("/api/settings", "PATCH", {
+        ...body, paymentTermsDays: Number(f.paymentTermsDays), idleTimeoutMinutes: Number(f.idleTimeoutMinutes),
+        copayCents: Math.round(Number(copayDollars) * 100),
+      })
       toast.success("Settings saved")
       router.refresh()
     } catch (err) {
@@ -91,6 +95,7 @@ export default function SettingsForm({ settings, hasLogo }: { settings: S; hasLo
           {field("npi", "Billing NPI", { inputMode: "numeric", placeholder: "10 digits" })}
           {field("taxId", "Tax ID (EIN)", { placeholder: "12-3456789" })}
           {field("paymentTermsDays", "Payment terms (days)", { type: "number", min: 0, max: 120 })}
+          {field("copayDollars", "Copay at online check-in ($, 0 = none)", { type: "number", min: 0, max: 1000, step: "0.01" })}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="s-footer">Statement footer</Label>
@@ -106,6 +111,7 @@ export default function SettingsForm({ settings, hasLogo }: { settings: S; hasLo
             <span className="block text-muted-foreground">Anyone without it will be asked to set it up at their next sign-in before they can use anything else.</span>
           </span>
         </label>
+        <div className="max-w-xs">{field("idleTimeoutMinutes", "Sign staff out after idle (minutes)", { type: "number", min: 5, max: 120 })}</div>
       </section>
       <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>
     </form>

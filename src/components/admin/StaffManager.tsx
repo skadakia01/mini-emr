@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { apiFetch } from "@/lib/client-fetch"
 import { ROLE_LABEL, type Role } from "@/config/roles"
 
-type Member = { id: number; name: string; email: string; role: Role; active: boolean; createdAt: string; totpEnabled: boolean }
+type Member = { id: number; name: string; email: string; role: Role; active: boolean; createdAt: string; totpEnabled: boolean; lockedUntil: string | null }
 
 const ROLE_HELP: Record<Role, string> = {
   ADMIN: "Everything, including staff and audit log",
@@ -85,6 +85,12 @@ export default function StaffManager({ staff, meId }: { staff: Member[]; meId: n
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${m.active ? "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300" : "bg-muted text-muted-foreground"}`}>
                       {m.active ? "Active" : "Deactivated"}
                     </span>
+                    {m.lockedUntil && new Date(m.lockedUntil) > new Date() && (
+                      <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
+                        <span className="font-semibold px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300">Locked</span>
+                        <button className="text-muted-foreground hover:text-foreground underline" disabled={busy} onClick={() => run(() => apiFetch(`/api/staff/${m.id}`, "PATCH", { unlock: true }), "Account unlocked")}>Unlock</button>
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {m.totpEnabled ? (

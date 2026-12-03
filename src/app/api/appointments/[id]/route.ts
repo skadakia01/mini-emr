@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { actorOf, audit, parseBody, parseId, requireStaff } from "@/lib/api"
 import { appointmentUpdateSchema } from "@/lib/validation"
+import { providerIdFor } from "@/lib/booking"
 
 type Ctx = { params: Promise<{ id: string }> }
 const notFound = () => Response.json({ error: "Appointment not found" }, { status: 404 })
@@ -16,7 +17,10 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   if (error) return error
 
   try {
-    const appointment = await prisma.appointment.update({ where: { id }, data })
+    const appointment = await prisma.appointment.update({
+      where: { id },
+      data: { ...data, ...(data.providerName !== undefined && { providerId: await providerIdFor(data.providerName) }) },
+    })
     await audit(actorOf(staff), "UPDATE", "Appointment", id)
     return Response.json({ data: appointment })
   } catch (e) {

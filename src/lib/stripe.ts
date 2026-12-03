@@ -52,3 +52,47 @@ export function verifyStripeSignature(payload: string, header: string | null, se
   const expected = createHmac("sha256", secret).update(`${t}.${payload}`).digest("hex")
   return sigs.some((s) => s.length === expected.length && timingSafeEqual(Buffer.from(s), Buffer.from(expected)))
 }
+
+// ── Saved cards and off-session charges (v4.2) ───────────────────────────────
+async function stripeApi<T>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+  const body = encode(params).join("&")
+  const res = await fetch(`https://api.stripe.com/v1/${path}${method === "GET" && body ? `?${body}` : ""}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
+    },
+    body: method === "POST" ? body : undefined,
+  })
+  const json = await res.json()
+  if (!res.ok) throw Object.assign(new Error(json.error?.message ?? "Stripe error"), { code: json.error?.code as string | undefined, decline: json.error?.decline_code as string | undefined })
+  return json as T
+}
+
+/** The patient's Stripe customer (created on first use, id stored on the patient). */
+export async function ensureCustomer(patient: { id: number; email: string; firstName: string; lastName: string; stripeCustomerId: string | null }, save: (id: string) => Promise<unknown>) {
+  if (patient.stripeCustomerId) return patient.stripeCustomerId
+  const c = await stripeApi<{ id: string }>("POST", "customers", { email: patient.email, name: `${patient.firstName} ${patient.lastName}`, metadata: { patient_id: patient.id } }, `cust-${patient.id}`)
+  await save(c.id)
+  return c.id
+}
+
+/** Stripe-hosted page to add a card for later use (no charge). */
+export const createSetupSession = (customer: string, successUrl: string, cancelUrl: string) =>
+  stripeApi<{ url: string }>("POST", "checkout/sessions", { mode: "setup", currency: "usd", customer, success_url: successUrl, cancel_url: cancelUrl, payment_method_types: { 0: "card" } })
+
+export type SavedCard = { id: string; brand: string; last4: string; expMonth: number; expYear: number }
+export async function listCards(customer: string): Promise<SavedCard[]> {
+  const res = await stripeApi<{ data: { id: string; card: { brand: string; last4: string; exp_month: number; exp_year: number } }[] }>("GET", `customers/${customer}/payment_methods`, { type: "card", limit: 10 })
+  return res.data.map((p) => ({ id: p.id, brand: p.card.brand, last4: p.card.last4, expMonth: p.card.exp_month, expYear: p.card.exp_year }))
+}
+
+export const detachCard = (paymentMethodId: string) => stripeApi("POST", `payment_methods/${paymentMethodId}/detach`)
+
+/** Charges a saved card without the patient present. Throws (with Stripe's message) on decline or when the bank wants 3-D Secure. */
+export const chargeSavedCard = (opts: { customer: string; paymentMethodId: string; amountCents: number; invoiceId: number; invoiceNumber: string; source: "saved_card" | "plan"; idempotencyKey: string }) =>
+  stripeApi<{ id: string; status: string; amount_received: number }>("POST", "payment_intents", {
+    amount: opts.amountCents, currency: "usd", customer: opts.customer, payment_method: opts.paymentMethodId, off_session: true, confirm: true,
+    description: `Statement ${opts.invoiceNumber}`, metadata: { invoice_id: opts.invoiceId, source: opts.source },
+  }, opts.idempotencyKey)

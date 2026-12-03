@@ -2,6 +2,7 @@ import { headers } from "next/headers"
 import { z } from "zod"
 import { can, getCurrentStaff, type CurrentStaff, type Permission } from "@/lib/staff-session"
 import { appendAudit } from "@/lib/audit-chain"
+import { prisma } from "@/lib/prisma"
 
 // Never select `password`.
 export const patientSelect = {
@@ -44,16 +45,35 @@ export async function clientIp() {
   return (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
 }
 
-// ponytail: in-memory, per server instance. On multi-instance/serverless, swap for Redis/Upstash.
-const hits = new Map<string, { count: number; reset: number }>()
-export function rateLimit(key: string, limit = 5, windowMs = 15 * 60_000, now = Date.now()) {
-  if (hits.size > 10_000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k)
-  const h = hits.get(key)
-  if (!h || h.reset < now) {
-    hits.set(key, { count: 1, reset: now + windowMs })
+/**
+ * Fixed-window rate limit shared by every server instance: Upstash Redis when configured
+ * (UPSTASH_REDIS_REST_URL/TOKEN), otherwise a Postgres table. One atomic statement per call.
+ * Fails open if the store is unreachable: logins then fall back to account lockout (lib/lockout.ts).
+ */
+export async function rateLimit(key: string, limit = 5, windowMs = 15 * 60_000, now = Date.now()): Promise<boolean> {
+  try {
+    const url = process.env.UPSTASH_REDIS_REST_URL
+    if (url) {
+      const res = await fetch(`${url}/pipeline`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}` },
+        body: JSON.stringify([["INCR", `rl:${key}`], ["PEXPIRE", `rl:${key}`, String(windowMs), "NX"]]),
+      })
+      const [incr] = (await res.json()) as [{ result: number }]
+      return incr.result <= limit
+    }
+    const reset = new Date(now + windowMs)
+    const rows = await prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO "RateLimit" ("key", "count", "resetAt") VALUES (${key}, 1, ${reset})
+      ON CONFLICT ("key") DO UPDATE SET
+        "count"   = CASE WHEN "RateLimit"."resetAt" < ${new Date(now)} THEN 1 ELSE "RateLimit"."count" + 1 END,
+        "resetAt" = CASE WHEN "RateLimit"."resetAt" < ${new Date(now)} THEN ${reset} ELSE "RateLimit"."resetAt" END
+      RETURNING "count"`
+    return rows[0].count <= limit
+  } catch (e) {
+    console.error("[rate-limit] store unavailable, allowing request", (e as Error).message)
     return true
   }
-  return ++h.count <= limit
 }
 
 export function tooManyRequests() {
@@ -96,7 +116,15 @@ export async function createForPatient<S extends z.ZodType>(
     await audit(actorOf(staff), "CREATE", entity, row.id)
     return Response.json({ data: row }, { status: 201 })
   } catch (e) {
+    if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status })
     if ((e as { code?: string })?.code === "P2003") return Response.json({ error: "Patient not found" }, { status: 404 })
     throw e
+  }
+}
+
+/** Throw from a createForPatient callback to answer with a specific status and message. */
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
   }
 }

@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import { formatDob } from "@/lib/utils"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -15,7 +17,9 @@ import AppointmentForm from "./AppointmentForm"
 import PrescriptionForm from "./PrescriptionForm"
 import DeleteConfirmDialog from "./DeleteConfirmDialog"
 import VisitsPanel, { type Visit } from "./VisitsPanel"
-import ClinicalPanel, { SEVERITY_STYLE, type Allergy, type Note } from "./ClinicalPanel"
+import ClinicalPanel, { SEVERITY_STYLE, type Allergy } from "./ClinicalPanel"
+import NotesPanel, { type Note } from "@/components/clinical/NotesPanel"
+import LabOrders, { type LabOrderRow } from "@/components/clinical/LabOrders"
 import { apiFetch } from "@/lib/client-fetch"
 import PatientOverview from "./PatientOverview"
 import VitalsView, { type VitalRow } from "@/components/clinical/VitalsView"
@@ -25,7 +29,7 @@ import { LabForm, ProblemForm, VitalsForm } from "@/components/clinical/ChartEnt
 import NewThreadButton from "@/components/messages/NewThreadButton"
 import {
   Mail, Phone, MapPin, Calendar, Pill, Edit2, Plus, Trash2,
-  Clock, RefreshCw, Package, CalendarDays, KeyRound, ClipboardList, Stethoscope, AlertTriangle, LayoutGrid, HeartPulse, FlaskConical, FileText, Receipt, FileJson,
+  Clock, RefreshCw, Package, CalendarDays, KeyRound, ListTodo, ClipboardList, Stethoscope, AlertTriangle, LayoutGrid, HeartPulse, FlaskConical, FileText, Receipt, FileJson,
 } from "lucide-react"
 
 type Appointment = {
@@ -65,6 +69,7 @@ type Patient = {
   problems: ProblemRow[]
   vitals: VitalRow[]
   labResults: LabRow[]
+  labOrders: LabOrderRow[]
 }
 
 type Perms = {
@@ -77,9 +82,11 @@ type Perms = {
   message: boolean
   documents: boolean
   fhir: boolean
+  meId: number
+  orderLabs: boolean
 }
 
-type Tab = "overview" | "appointments" | "visits" | "prescriptions" | "vitals" | "labs" | "clinical" | "documents" | "billing"
+type Tab = "overview" | "appointments" | "visits" | "prescriptions" | "vitals" | "labs" | "notes" | "clinical" | "documents" | "billing"
 
 const REPEAT_LABEL: Record<string, string> = {
   NONE: "One-time", WEEKLY: "Weekly", BIWEEKLY: "Biweekly", MONTHLY: "Monthly",
@@ -113,7 +120,7 @@ function fmtDateTime(val: string) {
   }).format(new Date(val))
 }
 
-export default function PatientDetailClient({ patient, visits, perms, locations, extra }: { patient: Patient; visits: Visit[]; perms: Perms; locations: { id: number; name: string }[]; extra?: Partial<Record<"documents" | "billing" | "clinicalExtra", React.ReactNode>> }) {
+export default function PatientDetailClient({ patient, visits, perms, locations, extra }: { patient: Patient; visits: Visit[]; perms: Perms; locations: { id: number; name: string }[]; extra?: Partial<Record<"documents" | "billing" | "clinicalExtra" | "overviewExtra", React.ReactNode>> }) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>("overview")
   const [sendingReset, setSendingReset] = useState(false)
@@ -140,6 +147,7 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
       ? [
           { id: "vitals" as const, label: "Vitals", icon: HeartPulse, count: patient.vitals.length },
           { id: "labs" as const, label: "Labs", icon: FlaskConical, count: patient.labResults.length },
+          { id: "notes" as const, label: "Notes", icon: FileText, count: patient.notes.filter((n) => n.status === "DRAFT").length || undefined },
           { id: "clinical" as const, label: "Clinical", icon: Stethoscope, count: patient.problems.filter((p) => p.status === "ACTIVE").length },
         ]
       : []),
@@ -210,7 +218,7 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
                 {patient.dateOfBirth && (
                   <div className="flex items-center gap-1.5 text-sm text-indigo-100">
                     <CalendarDays className="w-3.5 h-3.5 text-indigo-300" />
-                    DOB: {fmt(patient.dateOfBirth)}
+                    DOB: {formatDob(patient.dateOfBirth)}
                   </div>
                 )}
                 {patient.address && (
@@ -243,6 +251,13 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
                 className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg transition-colors"
               />
             )}
+            <Link
+              href={`/admin/tasks?view=open&patientId=${patient.id}`}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <ListTodo className="w-3.5 h-3.5" />
+              Tasks
+            </Link>
             {perms.editPatient && <>
             <button
               onClick={sendReset}
@@ -426,10 +441,11 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
           labs={patient.labResults}
           visits={visits}
           meds={patient.prescriptions}
-          lastNote={patient.notes[0]}
+          lastNote={patient.notes.find((n) => n.status === "SIGNED")}
           clinical={perms.readClinical}
         />
       )}
+      {tab === "overview" && extra?.overviewExtra}
 
       {tab === "visits" && <VisitsPanel visits={visits} canEdit={perms.writeAppointments} />}
 
@@ -442,7 +458,8 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
 
       {tab === "labs" && perms.readClinical && (
         <div className="space-y-4">
-          {perms.writeClinical && <LabForm patientId={patient.id} />}
+          <LabOrders patientId={patient.id} orders={patient.labOrders} canOrder={perms.orderLabs} canWrite={perms.writeClinical} />
+          {perms.writeClinical && <LabForm patientId={patient.id} orders={patient.labOrders.filter((o) => o.status === "ORDERED" || o.status === "COLLECTED")} />}
           <LabsTable labs={patient.labResults} canDelete={perms.writeClinical} />
         </div>
       )}
@@ -455,12 +472,16 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
         </section>
       )}
 
+      {tab === "notes" && perms.readClinical && (
+        <NotesPanel patientId={patient.id} notes={patient.notes} canWrite={perms.writeClinical} meId={perms.meId} />
+      )}
+
       {tab === "documents" && extra?.documents}
       {tab === "billing" && extra?.billing}
       {tab === "clinical" && extra?.clinicalExtra}
 
       {tab === "clinical" && perms.readClinical && (
-        <ClinicalPanel patientId={patient.id} allergies={patient.allergies} notes={patient.notes} canWrite={perms.writeClinical} />
+        <ClinicalPanel patientId={patient.id} allergies={patient.allergies} canWrite={perms.writeClinical} />
       )}
 
       {/* Prescriptions tab */}

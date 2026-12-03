@@ -5,7 +5,7 @@ import { waitlistSchema } from "@/lib/validation"
 
 // Public, unauthenticated. Same response whether or not the email was already on the list.
 export async function POST(request: NextRequest) {
-  if (!rateLimit(`waitlist:${await clientIp()}`, 5, 60 * 60_000)) return tooManyRequests()
+  if (!(await rateLimit(`waitlist:${await clientIp()}`, 5, 60 * 60_000))) return tooManyRequests()
   const { data, error } = await parseBody(request, waitlistSchema)
   if (error) return error
   await prisma.waitlistSignup.upsert({ where: { email: data.email }, create: data, update: {} })

@@ -1,8 +1,7 @@
 import { addHours } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { safeEqual } from "@/lib/staff-token"
-import { sendEmail } from "@/lib/email"
-import { sendPush } from "@/lib/push"
+import { notifyPatient } from "@/lib/notify"
 import { expandAppointments } from "@/lib/schedule-utils"
 import { appointmentsInWindow } from "@/lib/search"
 
@@ -34,12 +33,14 @@ export async function GET(request: Request) {
       .create({ data: { appointmentId: a.id, occurrenceAt: d } })
       .then(() => true, () => false)
     if (!claimed) continue
-    await sendEmail(
-      a.patient.email,
-      "Appointment reminder",
-      `Hi ${a.patient.firstName},\n\nThis is a reminder of your ${a.visitType === "TELEHEALTH" ? "video visit" : "appointment"} on ${when(d, a.location?.timezone)}${a.visitType === "TELEHEALTH" ? ". Join from the Appointments page in the portal up to 15 minutes early" : a.location ? ` at ${a.location.name}, ${a.location.address}` : ""}.\n\nNeed to cancel? Sign in to the patient portal at least 24 hours ahead.`,
-    )
-    await sendPush({ patientId: a.patientId }, { title: "Appointment tomorrow", body: "You have an upcoming visit. Tap for details.", url: "/appointments" })
+    await notifyPatient(a.patientId, {
+      push: { title: "Appointment tomorrow", body: "You have an upcoming visit. Tap for details.", url: "/appointments" },
+      email: {
+        subject: "Appointment reminder",
+        text: `Hi ${a.patient.firstName},\n\nThis is a reminder of your ${a.visitType === "TELEHEALTH" ? "video visit" : "appointment"} on ${when(d, a.location?.timezone)}${a.visitType === "TELEHEALTH" ? ". Join from the Appointments page in the portal up to 15 minutes early" : a.location ? ` at ${a.location.name}, ${a.location.address}` : ""}.\n\nYou can check in online up to 3 days before your visit. Need to cancel? Sign in to the patient portal at least 24 hours ahead.`,
+      },
+      sms: `Reminder: you have a visit on ${when(d, a.location?.timezone)}. Check in or manage it online:`,
+    })
     sent++
   }
   return Response.json({ sent })

@@ -150,3 +150,22 @@
   html, body { background: white !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Sonner's light-mode rich colors sit just under WCAG AA (4.5:1) for small text; darken the text only.
+   The extra `html` raises specificity above Sonner's runtime-injected styles. */
+html [data-sonner-toaster][data-theme="light"] {
+  --success-text: #0b6b2f;
+  --error-text: #b42318;
+  --info-text: #1d4ed8;
+  --warning-text: #8a4b00;
+}
+
+/* Respect "reduce motion" everywhere (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

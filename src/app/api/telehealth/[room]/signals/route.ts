@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const room = (await params).room
   const access = await telehealthAccess(room)
   if ("error" in access) return Response.json({ error: access.error }, { status: access.status })
-  if (!rateLimit(`signal:${room}:${access.role}`, 600, 60_000)) return tooManyRequests()
+  if (!(await rateLimit(`signal:${room}:${access.role}`, 600, 60_000))) return tooManyRequests()
   const { data, error } = await parseBody(request, signalSchema)
   if (error) return error
 

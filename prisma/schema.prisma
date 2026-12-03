@@ -104,6 +104,30 @@ enum MessageSender {
   STAFF
 }
 
+enum NoteStatus {
+  DRAFT
+  SIGNED
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+enum LabOrderStatus {
+  ORDERED
+  COLLECTED
+  RESULTED
+  CANCELLED
+}
+
+enum PaymentPlanStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
 enum RefillRequestStatus {
   PENDING
   APPROVED
@@ -122,7 +146,7 @@ model Staff {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  notes             ClinicalNote[]
+  notes             ClinicalNote[]     @relation("NoteAuthor")
   messages          Message[]
   primaryLocationId Int?
   primaryLocation   Location?          @relation(fields: [primaryLocationId], references: [id])
@@ -131,6 +155,19 @@ model Staff {
   totpEnabled       Boolean            @default(false)
   totpLastStep      Int? // last accepted 30s step; blocks code replay
   pushSubscriptions PushSubscription[]
+  // Lockout after repeated failed logins.
+  failedLogins      Int                @default(0)
+  lockedUntil       DateTime?
+  // Providers patients can book online, in slots of this length.
+  selfBookable      Boolean            @default(false)
+  slotMinutes       Int                @default(30)
+
+  signedNotes       ClinicalNote[]     @relation("NoteSigner")
+  tasksAssigned     Task[]             @relation("TaskAssignee")
+  schedules         ProviderSchedule[]
+  timeOff           TimeOff[]
+  labOrders         LabOrder[]
+  providerVisits    Appointment[]
 }
 
 model Patient {
@@ -162,6 +199,21 @@ model Patient {
   screenings        Screening[]
   immunizations     Immunization[]
   pushSubscriptions PushSubscription[]
+  failedLogins      Int                @default(0)
+  lockedUntil       DateTime?
+  // Notification preferences. SMS needs a phone number and Twilio configured.
+  notifyEmail       Boolean            @default(true)
+  notifySms         Boolean            @default(false)
+  notifyPush        Boolean            @default(true)
+  locale            String             @default("en")
+  stripeCustomerId  String?            @unique
+
+  tasks             Task[]
+  forms             FormSubmission[]
+  labOrders         LabOrder[]
+  paymentPlans      PaymentPlan[]
+  proxiesGranted    PatientProxy[]     @relation("ProxyFor")
+  proxyFor          PatientProxy[]     @relation("ProxyHolder")
 }
 
 model Appointment {
@@ -175,14 +227,21 @@ model Appointment {
   visitType       VisitType      @default(IN_PERSON)
   locationId      Int?
   location        Location?      @relation(fields: [locationId], references: [id])
+  // Set when the provider is a staff member (required for online booking and conflict checks).
+  providerId      Int?
+  provider        Staff?         @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  bookedByPatient Boolean        @default(false)
+  reason          String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
   patient   Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
   outcomes  AppointmentOutcome[]
   reminders AppointmentReminder[]
+  checkIns  CheckIn[]
 
   @@index([patientId])
+  @@index([providerId, dateTime])
 }
 
 model AppointmentOutcome {
@@ -247,16 +306,32 @@ model Allergy {
   @@index([patientId])
 }
 
-// Append-only: clinical records are amended with a new note, never edited.
+// Drafts are editable by their author. Signing locks a note for good; corrections are amendments
+// (a new signed note pointing at the original via amendsNoteId).
 model ClinicalNote {
-  id        Int      @id @default(autoincrement())
-  patientId Int
-  authorId  Int
-  body      String
-  createdAt DateTime @default(now())
+  id             Int        @id @default(autoincrement())
+  patientId      Int
+  authorId       Int
+  template       String? // SOAP | PROGRESS | PHONE | PROCEDURE (see config/note-templates.ts)
+  body           String     @default("")
+  subjective     String?
+  objective      String?
+  assessment     String?
+  plan           String?
+  // Plain-language after-visit summary; patients see it once the note is signed.
+  patientSummary String?
+  status         NoteStatus @default(DRAFT)
+  signedAt       DateTime?
+  signedById     Int?
+  amendsNoteId   Int?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @default(now()) @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  author  Staff   @relation(fields: [authorId], references: [id])
+  patient    Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  author     Staff          @relation("NoteAuthor", fields: [authorId], references: [id])
+  signedBy   Staff?         @relation("NoteSigner", fields: [signedById], references: [id])
+  amends     ClinicalNote?  @relation("NoteAmendments", fields: [amendsNoteId], references: [id])
+  amendments ClinicalNote[] @relation("NoteAmendments")
 
   @@index([patientId, createdAt])
 }
@@ -336,9 +411,11 @@ model LabResult {
   collectedAt DateTime
   note        String?
   enteredById Int
+  labOrderId  Int?
   createdAt   DateTime @default(now())
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  labOrder LabOrder? @relation(fields: [labOrderId], references: [id], onDelete: SetNull)
 
   @@index([patientId, collectedAt])
 }
@@ -408,8 +485,8 @@ model Location {
   staff        Staff[]
 }
 
-// Bytes live in Postgres for now. ponytail: move `data` to object storage (S3/Blob) once total size
-// grows past a few GB; the access-checked download route stays the same.
+// Bytes live in `data` (Postgres) unless S3 storage is configured, in which case `storageKey`
+// points at the object and `data` is null. The access-checked download route is the same either way.
 model Document {
   id                Int              @id @default(autoincrement())
   patientId         Int
@@ -417,9 +494,16 @@ model Document {
   mimeType          String
   size              Int
   category          DocumentCategory @default(OTHER)
-  data              Bytes
+  data              Bytes?
+  storageKey        String?
+  sha256            String?
+  // CLEAN = scanned by ClamAV; SKIPPED = scanner not configured.
+  scanStatus        String?
   uploadedByStaffId Int?
   uploadedByPatient Boolean          @default(false)
+  // Patient uploads wait in the review queue until a staff member marks them reviewed.
+  reviewedAt        DateTime?
+  reviewedById      Int?
   createdAt         DateTime         @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -466,6 +550,7 @@ model Invoice {
   lines    InvoiceLine[]
   payments Payment[]
   claims   Claim[]
+  plan     PaymentPlan?
 
   @@index([patientId])
   @@index([status])
@@ -491,6 +576,7 @@ model Payment {
   receivedAt      DateTime      @default(now())
   recordedById    Int
   stripeSessionId String?       @unique // idempotency for webhook retries
+  stripePaymentIntentId String? @unique // saved-card and payment-plan charges
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -573,6 +659,10 @@ model PracticeSettings {
   invoiceFooter    String?
   paymentTermsDays Int      @default(30)
   require2fa       Boolean  @default(false)
+  // Default copay collected at online check-in (0 = don't collect).
+  copayCents       Int      @default(0)
+  // Staff are signed out after this many idle minutes.
+  idleTimeoutMinutes Int    @default(15)
   updatedAt        DateTime @updatedAt
 }
 
@@ -605,4 +695,161 @@ model BackupRecord {
   sha256    String
   counts    Json
   createdAt DateTime @default(now())
+}
+
+// Follow-ups assigned to a person or to everyone in a role. System tasks (createdById null) come
+// from abnormal lab results and similar events.
+model Task {
+  id            Int        @id @default(autoincrement())
+  title         String
+  details       String?
+  patientId     Int?
+  assigneeId    Int?
+  assigneeRole  StaffRole?
+  dueAt         DateTime?
+  urgent        Boolean    @default(false)
+  status        TaskStatus @default(OPEN)
+  source        String? // e.g. "lab:12" for de-duplication
+  createdById   Int?
+  completedAt   DateTime?
+  completedById Int?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  patient  Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  assignee Staff?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([status, assigneeId])
+  @@index([status, assigneeRole])
+  @@index([patientId])
+}
+
+// A signed intake or consent form. The rendered PDF is stored as a Document (documentId).
+model FormSubmission {
+  id            Int       @id @default(autoincrement())
+  patientId     Int
+  kind          String // see config/forms.ts
+  version       Int
+  answers       Json
+  signatureName String
+  signedAt      DateTime  @default(now())
+  ip            String?
+  documentId    Int?
+  // Set when the form was signed by a caregiver with proxy access.
+  signedByProxyId Int?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, kind])
+}
+
+// Weekly working hours. weekday 0 = Sunday; minutes from midnight in the location's time zone
+// (or PRACTICE_TIMEZONE).
+model ProviderSchedule {
+  id          Int        @id @default(autoincrement())
+  staffId     Int
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  locationId  Int?
+  // null = offers both in-person and video in this block.
+  visitType   VisitType?
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+}
+
+model TimeOff {
+  id       Int      @id @default(autoincrement())
+  staffId  Int
+  startsAt DateTime
+  endsAt   DateTime
+  reason   String?
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, startsAt])
+}
+
+model LabOrder {
+  id             Int            @id @default(autoincrement())
+  patientId      Int
+  orderedById    Int
+  tests          String[]
+  diagnosisCodes String[]
+  stat           Boolean        @default(false)
+  instructions   String?
+  status         LabOrderStatus @default(ORDERED)
+  collectedAt    DateTime?
+  resultedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  patient   Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  orderedBy Staff       @relation(fields: [orderedById], references: [id])
+  results   LabResult[]
+
+  @@index([status])
+  @@index([patientId])
+}
+
+// A caregiver (proxyId, their own patient account) who may use the portal on behalf of patientId.
+model PatientProxy {
+  id           Int       @id @default(autoincrement())
+  patientId    Int
+  proxyId      Int
+  relationship String
+  // Staff member who verified the relationship (null when the patient granted it themselves).
+  grantedById  Int?
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+
+  patient Patient @relation("ProxyFor", fields: [patientId], references: [id], onDelete: Cascade)
+  proxy   Patient @relation("ProxyHolder", fields: [proxyId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, proxyId])
+  @@index([proxyId])
+}
+
+// Online pre-visit check-in, one per visit occurrence.
+model CheckIn {
+  id                 Int      @id @default(autoincrement())
+  appointmentId      Int
+  occurrenceAt       DateTime
+  detailsConfirmed   Boolean
+  insuranceConfirmed Boolean
+  copayInvoiceId     Int?
+  completedAt        DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, occurrenceAt])
+}
+
+// Splits an invoice into installments charged to a saved card (Stripe) on a schedule.
+model PaymentPlan {
+  id               Int               @id @default(autoincrement())
+  invoiceId        Int               @unique
+  patientId        Int
+  installmentCents Int
+  intervalDays     Int               @default(30)
+  nextChargeAt     DateTime
+  paymentMethodId  String
+  status           PaymentPlanStatus @default(ACTIVE)
+  failures         Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextChargeAt])
+}
+
+// Shared fixed-window rate limiter state (works across server instances).
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
 }

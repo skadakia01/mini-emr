@@ -18,6 +18,6 @@ export async function POST(request: NextRequest) {
   if (pending) return Response.json({ error: "A refill request is already pending" }, { status: 409 })
 
   const req = await prisma.refillRequest.create({ data })
-  await audit(`patient:${patient.id}`, "CREATE", "RefillRequest", req.id)
+  await audit(patient.actor, "CREATE", "RefillRequest", req.id, patient.viaProxy ? { forPatientId: patient.id } : undefined)
   return Response.json({ data: req }, { status: 201 })
 }

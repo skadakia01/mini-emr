@@ -14,6 +14,8 @@ import InvoiceTable from "@/components/billing/InvoiceTable"
 import NewInvoiceButton from "@/components/billing/NewInvoiceButton"
 import Immunizations from "@/components/clinical/Immunizations"
 import ScreeningHistory from "@/components/clinical/ScreeningHistory"
+import CaregiverAccess from "@/components/portal/CaregiverAccess"
+import { activeProxies } from "@/lib/proxies"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Patient" }
@@ -34,17 +36,23 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
         include: { refillRequests: { orderBy: { createdAt: "desc" }, take: 1 } },
       },
       allergies: { orderBy: { createdAt: "asc" } },
+      // Drafts are private to their author until signed.
       notes: clinical
-        ? { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } }
+        ? {
+            where: { OR: [{ status: "SIGNED" }, { authorId: staff.id }] },
+            orderBy: { createdAt: "desc" },
+            include: { author: { select: { name: true } }, signedBy: { select: { name: true } } },
+          }
         : false,
       problems: clinical ? { orderBy: { createdAt: "desc" } } : false,
       vitals: clinical ? { orderBy: { recordedAt: "desc" }, take: 100 } : false,
       labResults: clinical ? { orderBy: { collectedAt: "desc" }, take: 200 } : false,
+      labOrders: clinical ? { orderBy: { createdAt: "desc" }, take: 50, include: { orderedBy: { select: { name: true } } } } : false,
       immunizations: clinical ? { orderBy: { administeredAt: "desc" } } : false,
       screenings: clinical ? { orderBy: { completedAt: "desc" } } : false,
       // Never select document bytes for listings.
       documents: can(staff.role, "document:read")
-        ? { orderBy: { createdAt: "desc" }, select: { id: true, filename: true, mimeType: true, size: true, category: true, createdAt: true, uploadedByPatient: true } }
+        ? { orderBy: { createdAt: "desc" }, select: { id: true, filename: true, mimeType: true, size: true, category: true, createdAt: true, uploadedByPatient: true, reviewedAt: true } }
         : false,
       insurancePolicies: { orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }] },
     },
@@ -70,11 +78,25 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
   const invoices = canBill
     ? await prisma.invoice.findMany({ where: { patientId: patient.id }, orderBy: { createdAt: "desc" }, include: { lines: true, payments: true } })
     : []
+  const proxies = await activeProxies(patient.id)
   const extra = {
+    overviewExtra: (
+      <section className="mt-6 bg-card border border-border rounded-xl shadow-sm p-5">
+        <h3 className="text-sm font-semibold text-foreground">Caregiver access</h3>
+        <p className="text-xs text-muted-foreground mb-3">People who can use the portal for this patient. Verify the relationship (parent of a minor, guardian or health-care power of attorney on file) before granting. They need their own portal account.</p>
+        <CaregiverAccess
+          rows={proxies.map((p) => ({ id: p.id, name: `${p.proxy.firstName} ${p.proxy.lastName}`, email: p.proxy.email, relationship: p.relationship }))}
+          createUrl={`/api/patients/${patient.id}/proxies`}
+          revokeBase="/api/proxies/"
+          canGrant={can(staff.role, "patient:write")}
+          labels={{ none: "No caregivers have access.", add: "Grant access", email: "Caregiver's portal email", relationship: "Relationship", revoke: "Revoke" }}
+        />
+      </section>
+    ),
     documents: canDocs ? (
       <div className="space-y-4">
         {can(staff.role, "document:write") && <DocumentUpload endpoint={`/api/patients/${patient.id}/documents`} />}
-        <DocumentList docs={patient.documents ?? []} canDelete={can(staff.role, "document:write")} />
+        <DocumentList docs={patient.documents ?? []} canDelete={can(staff.role, "document:write")} canReview={can(staff.role, "document:write")} />
       </div>
     ) : undefined,
     billing: (
@@ -111,6 +133,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
           problems: patient.problems ?? [],
           vitals: patient.vitals ?? [],
           labResults: patient.labResults ?? [],
+          labOrders: patient.labOrders ?? [],
           documents: undefined, immunizations: undefined, screenings: undefined, insurancePolicies: undefined,
         }))}
         visits={visits}
@@ -126,6 +149,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
           message: can(staff.role, "message:write"),
           documents: canDocs,
           fhir: clinical,
+          meId: staff.id,
+          orderLabs: can(staff.role, "lab:order"),
         }}
       />
     </div>

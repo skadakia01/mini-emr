@@ -1,9 +1,15 @@
 import { addDays, format } from "date-fns"
+import { formatDob } from "@/lib/utils"
 import Link from "next/link"
 import { requirePatient } from "@/lib/auth-guard"
 import { expandAppointments, expandRefills } from "@/lib/schedule-utils"
-import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle, FileHeart, MessagesSquare, Receipt, FolderOpen, ClipboardCheck, Bell } from "lucide-react"
+import { Calendar, Pill, ArrowRight, Clock, Mail, Phone, Cake, AlertCircle, AlertTriangle, FileHeart, MessagesSquare, Receipt, FolderOpen, ClipboardCheck, Bell, CalendarPlus } from "lucide-react"
 import { prisma } from "@/lib/prisma"
+import { getT } from "@/lib/i18n-server"
+import { formatDateFor } from "@/lib/i18n"
+import { practiceTz } from "@/lib/booking"
+import { checkInOpen } from "@/lib/checkin"
+import { formStatuses, formsDue } from "@/lib/forms"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Dashboard" }
@@ -14,19 +20,46 @@ export default async function DashboardPage() {
 
   const now = new Date()
   const weekEnd = addDays(now, 7)
-  const hour = now.getHours()
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+  const { t, locale } = await getT()
+  const hour = Number(formatDateFor(locale, now, { hour: "numeric", hourCycle: "h23" }, practiceTz()))
+  const greeting = hour < 12 ? t("dash.morning") : hour < 17 ? t("dash.afternoon") : t("dash.evening")
 
   const upcomingAppts = expandAppointments(patient.appointments, now, weekEnd).filter((o) => o.status !== "CANCELLED")
   const upcomingRxs = expandRefills(patient.prescriptions, now, weekEnd)
+  // Next visit that's open for online check-in and not yet checked in.
+  const checkInNext = expandAppointments(patient.appointments, now, addDays(now, 4)).find(
+    (o) => o.status === "SCHEDULED" && checkInOpen(o.occurrenceDate, now) && !o.appointment.checkIns.some((c) => +c.occurrenceAt === +o.occurrenceDate),
+  )
+  const due = formsDue(await formStatuses(patient.id, patient.appointments.some((a) => a.visitType === "TELEHEALTH")))
+  const banner = "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm"
 
   return (
     <div className="space-y-8">
 
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{greeting}, {patient.firstName}</h1>
-        <p className="text-sm text-muted-foreground mt-1">{format(now, "EEEE, MMMM d, yyyy")} · Your health overview for the week</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="mr-auto">
+          <h1 className="text-2xl font-bold text-foreground">{greeting}, {patient.firstName}</h1>
+          <p className="text-sm text-muted-foreground mt-1">{formatDateFor(locale, now, { dateStyle: "full" }, practiceTz())} · {t("dash.overview")}</p>
+        </div>
+        <Link href="/appointments/book" className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+          <CalendarPlus className="w-4 h-4" aria-hidden /> {t("dash.bookVisit")}
+        </Link>
       </div>
+
+      {checkInNext && (
+        <div className={`${banner} border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200`}>
+          <ClipboardCheck className="w-4 h-4" aria-hidden />
+          {t("dash.checkInReady", { date: formatDateFor(locale, checkInNext.occurrenceDate, { weekday: "long", hour: "numeric", minute: "2-digit" }, practiceTz()) })}
+          <Link href={`/appointments/check-in?appointmentId=${checkInNext.appointment.id}&at=${encodeURIComponent(checkInNext.occurrenceDate.toISOString())}`} className="ml-auto font-semibold underline">{t("dash.checkInNow")}</Link>
+        </div>
+      )}
+      {due.length > 0 && (
+        <div className={`${banner} border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200`}>
+          <AlertCircle className="w-4 h-4" aria-hidden />
+          {t("dash.formsDue")}
+          <Link href="/forms" className="ml-auto font-semibold underline">{t("dash.completeForms")}</Link>
+        </div>
+      )}
 
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -168,7 +201,7 @@ export default async function DashboardPage() {
             {patient.dateOfBirth && (
               <div className="flex items-center gap-3 text-sm">
                 <Cake className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
-                <span className="text-foreground/70">{format(new Date(patient.dateOfBirth), "MMM d, yyyy")}</span>
+                <span className="text-foreground/70">{formatDob(patient.dateOfBirth)}</span>
               </div>
             )}
           </div>

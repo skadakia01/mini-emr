@@ -11,6 +11,6 @@ export async function POST(request: NextRequest) {
   const { data, error } = await parseBody(request, insuranceSchema)
   if (error) return error
   const policy = await prisma.insurancePolicy.create({ data: { ...data, patientId: patient.id } })
-  await audit(`patient:${patient.id}`, "CREATE", "InsurancePolicy", policy.id)
+  await audit(patient.actor, "CREATE", "InsurancePolicy", policy.id, patient.viaProxy ? { forPatientId: patient.id } : undefined)
   return Response.json({ data: policy }, { status: 201 })
 }

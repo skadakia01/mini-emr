@@ -25,10 +25,24 @@ services:
     environment:
       DATABASE_URL: postgresql://emr:${POSTGRES_PASSWORD}@db:5432/mini_emr
       NEXTAUTH_URL: https://${DOMAIN}
+      CLAMAV_HOST: clamav
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
     depends_on:
       db: { condition: service_healthy }
     expose: ["3000"]
+
+  # Virus scanning for uploads (app connects with CLAMAV_HOST=clamav). First start downloads
+  # signatures and takes a few minutes; uploads fail closed (are refused) until it's ready.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    expose: ["3310"]
+    volumes: [clamav_db:/var/lib/clamav]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      retries: 5
+      start_period: 300s
 
   db:
     image: postgres:17-alpine
@@ -86,3 +100,4 @@ volumes:
   backups:
   caddy_data:
   caddy_config:
+  clamav_db:

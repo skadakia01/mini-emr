@@ -1,5 +1,5 @@
 // Run: npm test
-import { test } from "node:test"
+import { after, test } from "node:test"
 import assert from "node:assert/strict"
 
 import { expandAppointments, expandRefills } from "./schedule-utils"
@@ -11,6 +11,7 @@ import { hashResetToken, newResetToken } from "./passwords"
 import { isOccurrence } from "./schedule-utils"
 import { appointmentUpdateSchema, labSchema, patientCreateSchema, prescriptionCreateSchema, problemSchema, vitalSchema } from "./validation"
 import { rateLimit } from "./api"
+import { prisma } from "./prisma"
 import { agingBucket, invoiceNumber, invoiceTotals } from "./billing"
 import { scoreScreening } from "./screenings"
 import { safeFilename, sniffMime } from "./documents"
@@ -130,11 +131,13 @@ test("patient email is normalized and empty optionals become null", () => {
   assert.equal(p.phone, null)
 })
 
-test("rate limiter blocks after limit and resets after window", () => {
-  const t = 1_000_000
-  for (let i = 0; i < 3; i++) assert.equal(rateLimit("k", 3, 1000, t), true)
-  assert.equal(rateLimit("k", 3, 1000, t), false)
-  assert.equal(rateLimit("k", 3, 1000, t + 1001), true)
+test("shared rate limiter (Postgres) blocks after limit and resets after window", async () => {
+  const key = `test:${Date.now()}:${Math.random()}`
+  const t = Date.now()
+  for (let i = 0; i < 3; i++) assert.equal(await rateLimit(key, 3, 1000, t), true)
+  assert.equal(await rateLimit(key, 3, 1000, t), false)
+  assert.equal(await rateLimit(key, 3, 1000, t + 1001), true)
+  await prisma.rateLimit.delete({ where: { key } })
 })
 
 test("lab flags: normal, low/high, critical beyond half the range width", () => {
@@ -311,3 +314,5 @@ test("TURN REST credentials expire and verify against the shared secret", () => 
   delete process.env.TURN_URLS
   delete process.env.TURN_SECRET
 })
+
+after(() => prisma.$disconnect())

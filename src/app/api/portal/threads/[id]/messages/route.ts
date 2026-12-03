@@ -16,6 +16,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (error) return error
 
   const message = await postMessage(id!, "PATIENT", data.body)
-  await audit(`patient:${patient.id}`, "CREATE", "Message", message.id)
+  await audit(patient.actor, "CREATE", "Message", message.id, patient.viaProxy ? { forPatientId: patient.id } : undefined)
   return Response.json({ data: message }, { status: 201 })
 }

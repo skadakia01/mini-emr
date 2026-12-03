@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { formatDob } from "@/lib/utils"
 import Link from "next/link"
 import {
   Table,
@@ -31,15 +32,8 @@ type Patient = {
   _count: { appointments: number; prescriptions: number }
 }
 
-function formatDate(val: string | null) {
-  if (!val) return "—"
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short", day: "numeric", year: "numeric",
-  }).format(new Date(val))
-}
-
 // Search is server-side: a plain GET form updates ?q= (works without JS, results are shareable URLs).
-export default function PatientTable({ patients, q }: { patients: Patient[]; q: string }) {
+export default function PatientTable({ patients, q, canAdd }: { patients: Patient[]; q: string; canAdd: boolean }) {
   const [newOpen, setNewOpen] = useState(false)
   
   return (
@@ -58,7 +52,7 @@ export default function PatientTable({ patients, q }: { patients: Patient[]; q: 
           <Button type="submit" variant="outline">Search</Button>
           {q && <Link href="/admin/patients"><Button type="button" variant="ghost">Clear</Button></Link>}
         </form>
-        <Button onClick={() => setNewOpen(true)}>+ New Patient</Button>
+        {canAdd && <Button onClick={() => setNewOpen(true)}>+ New Patient</Button>}
       </div>
 
       {patients.length === 0 ? (
@@ -86,7 +80,7 @@ export default function PatientTable({ patients, q }: { patients: Patient[]; q: 
                     {p.firstName} {p.lastName}
                   </TableCell>
                   <TableCell className="text-foreground/70">{p.email}</TableCell>
-                  <TableCell className="text-foreground/70">{formatDate(p.dateOfBirth)}</TableCell>
+                  <TableCell className="text-foreground/70">{formatDob(p.dateOfBirth)}</TableCell>
                   <TableCell className="text-foreground/70">{p.phone ?? "—"}</TableCell>
                   <TableCell className="text-center">{p._count.appointments}</TableCell>
                   <TableCell className="text-center">{p._count.prescriptions}</TableCell>

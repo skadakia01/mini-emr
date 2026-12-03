@@ -1,5 +1,44 @@
 # Changelog
 
+## 4.2.0 — 2026-12-03
+
+### Added: staff
+- **Signed clinical notes**: SOAP, progress, phone and procedure templates; drafts private to their author; e-signature locks the note; corrections are amendments shown under the original; optional plain-language summary shared with the patient.
+- **Document review queue**: patient uploads and signed forms wait under "Needs review" on the Documents page and in the chart until someone marks them reviewed.
+- **Tasks**: assign follow-ups to a person or a role with due dates and urgency; "My tasks" on the dashboard with a sidebar badge. Abnormal lab results, urgent screening answers and failed payment plans create tasks automatically.
+- **Provider availability**: weekly hours per location and visit type, time off, slot length and an "online booking" switch per provider.
+- **Lab orders**: order tests from the chart (common tests list, ICD-10 codes, STAT, patient instructions), mark collected, link results to orders; practice-wide Lab orders page with overdue flags.
+- **Security**: staff single sign-on (OpenID Connect, `SSO_REQUIRED` option), account lockout after 5 failures for staff and patients (admins can unlock), idle sign-out with a warning (time set in Settings).
+
+### Added: patients
+- **Online booking** of open slots up to 4 weeks ahead, re-validated on the server and protected against double booking.
+- **Caregiver (proxy) access**: patients or staff grant another portal account access; a "Viewing" switcher and banner; revocable at any time.
+- **Online check-in** from 3 days before a visit: confirm details and insurance, sign missing forms, pay the copay (set in Settings).
+- **Visit summaries** and **tests ordered** on the Health page.
+- **Text messages** (Twilio) and per-patient choice of email / text / push.
+- **Spanish**: navigation, dashboard, appointments, booking, check-in, the forms list and profile settings; language switch on the login page and profile. Other pages, and the legal wording of the forms themselves, are still English.
+- **Intake and consent forms** signed online by typing your name; each saved as a PDF in Documents.
+- **Saved cards and payment plans** (Stripe): pay in one click or split a balance into 2–12 monthly payments charged automatically.
+- Accessibility: skip links, labelled navigation, Escape closes the menu, larger touch targets, higher-contrast toasts and buttons, reduced-motion support.
+
+### Added: operations
+- Rate limits shared across server instances (Postgres table, or Upstash Redis).
+- Documents in S3-compatible storage (S3, R2, MinIO) with ClamAV virus scanning; ClamAV added to `docker-compose.prod.yml`.
+- Structured JSON logs and Sentry error reports (scrubbed); uptime workflow; integration status in Settings.
+- Playwright browser tests with axe accessibility checks, run in CI.
+- Data-retention job (`/api/cron/maintenance`) and [docs/COMPLIANCE.md](docs/COMPLIANCE.md) (BAAs, go-live checklist, breach response).
+
+### Fixed
+- Dates of birth showed one day early in time zones west of UTC.
+- The Patients page showed "+ New Patient" to roles that can't create patients.
+- The "Join video" button and success/error toasts didn't meet WCAG text contrast.
+
+### Upgrade notes
+- Run `npx prisma migrate deploy`. Existing notes become signed by their author and existing staff uploads count as reviewed; appointment providers whose name matches a staff member are linked to them.
+- New optional settings in `.env.example` (OIDC, Twilio, S3, ClamAV, Sentry, Upstash). Add `payment_intent.succeeded` to your Stripe webhook events.
+- Two new daily cron jobs: `/api/cron/payment-plans` and `/api/cron/maintenance` (already in `vercel.json`).
+- `npm test` now needs the database (the rate limiter lives there).
+
 ## 4.1.0 — 2026-12-03
 
 ### Added

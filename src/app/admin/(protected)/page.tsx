@@ -7,7 +7,9 @@ import { appointmentsInWindow, refillsInWindow } from "@/lib/search"
 import OccurrenceStatusSelect from "@/components/admin/OccurrenceStatusSelect"
 import RefillDecisionButtons from "@/components/admin/RefillDecisionButtons"
 import JoinVideoButton from "@/components/telehealth/JoinVideoButton"
-import { Users, Calendar, Pill, Clock, Activity, ShieldAlert, UserX, Inbox } from "lucide-react"
+import { Users, Calendar, Pill, Clock, Activity, ShieldAlert, UserX, Inbox, ListTodo } from "lucide-react"
+import TaskList from "@/components/tasks/TaskList"
+import { myTasksWhere, taskInclude, toTaskRow } from "@/lib/tasks"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Dashboard" }
@@ -20,11 +22,11 @@ export default async function AdminPage() {
   const weekEnd = addDays(now, 7)
   const canDecide = can(staff.role, "refill:decide")
   const canAudit = can(staff.role, "audit:read")
-  const [patientCount, todayAppts, weekAppts, weekRx, outcomes30d, refillRequests, activity] = await Promise.all([
+  const [patientCount, todayAppts, weekAppts, weekRx, outcomes30d, refillRequests, activity, myTasks] = await Promise.all([
     prisma.patient.count(),
     prisma.appointment.findMany({
       where: appointmentsInWindow(today.from, today.to),
-      include: { outcomes: true, location: { select: { name: true } }, patient: { select: { firstName: true, lastName: true } } },
+      include: { outcomes: true, checkIns: true, location: { select: { name: true } }, patient: { select: { firstName: true, lastName: true } } },
     }),
     prisma.appointment.findMany({ where: appointmentsInWindow(now, weekEnd), include: { outcomes: true } }),
     prisma.prescription.findMany({ where: refillsInWindow(now, weekEnd) }),
@@ -42,6 +44,7 @@ export default async function AdminPage() {
         })
       : Promise.resolve([]),
     canAudit ? prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8 }) : Promise.resolve([]),
+    prisma.task.findMany({ where: myTasksWhere(staff), include: taskInclude, orderBy: [{ urgent: "desc" }, { dueAt: { sort: "asc", nulls: "last" } }], take: 6 }),
   ])
 
   const todayVisits = expandAppointments(todayAppts, today.from, today.to)
@@ -108,6 +111,9 @@ export default async function AdminPage() {
                       <p className="text-sm font-medium text-foreground truncate">{p.firstName} {p.lastName}</p>
                       <p className="text-xs text-muted-foreground truncate">{a.providerName}{a.location && ` · ${a.location.name}`}</p>
                     </Link>
+                    {a.checkIns.some((c) => +c.occurrenceAt === +d) && (
+                      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Checked in</span>
+                    )}
                     {a.visitType === "TELEHEALTH" && status === "SCHEDULED" && can(staff.role, "telehealth:join") && (
                       <JoinVideoButton appointmentId={a.id} occurrenceAt={d} durationMinutes={a.durationMinutes} base="/admin/visit" now={now} />
                     )}
@@ -148,6 +154,14 @@ export default async function AdminPage() {
           )}
         </section>
       </div>
+
+      <section className={card}>
+        <h2 className={heading}>
+          <span className="flex items-center gap-2"><ListTodo className="w-4 h-4" /> My tasks</span>
+          <Link href="/admin/tasks" className="text-xs font-medium text-primary hover:underline">All tasks</Link>
+        </h2>
+        <TaskList tasks={myTasks.map(toTaskRow)} compact />
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <section className={`${canAudit ? "lg:col-span-2" : "lg:col-span-3"} ${card}`}>

@@ -10,7 +10,7 @@ export const maxDuration = 300
 export async function GET() {
   const { staff, denied } = await requireStaff("backup:manage")
   if (denied) return denied
-  if (!rateLimit(`backup:${staff.id}`, 10, 60 * 60_000)) return tooManyRequests()
+  if (!(await rateLimit(`backup:${staff.id}`, 10, 60 * 60_000))) return tooManyRequests()
   const { file, counts, sha256 } = await createBackup()
   await prisma.backupRecord.create({ data: { kind: "EXPORT", staffId: staff.id, sizeBytes: file.length, sha256, counts } })
   await audit(actorOf(staff), "EXPORT", "Backup", null, { sizeBytes: file.length, sha256 })

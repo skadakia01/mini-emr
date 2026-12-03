@@ -1,0 +1,24 @@
+name: Uptime
+
+# Free, simple uptime check: GitHub emails the repo owner when a scheduled run fails.
+# Set the repository variable HEALTHCHECK_URL (e.g. https://emr.example.com) to turn it on.
+# Scheduled runs can be delayed by a few minutes; use a dedicated monitor (Better Stack,
+# UptimeRobot, Pingdom) pointed at /api/health for paging-grade alerts.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.HEALTHCHECK_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET /api/health
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 10 "${{ vars.HEALTHCHECK_URL }}/api/health"; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::Health check failed 3 times in a row"
+          exit 1

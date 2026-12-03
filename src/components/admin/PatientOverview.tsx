@@ -9,7 +9,7 @@ import type { Visit } from "./VisitsPanel"
 type Props = {
   problems: ProblemRow[]; vitals: VitalRow[]; labs: LabRow[]; visits: Visit[]
   meds: { id: number; medicationName: string; dosage: string }[]
-  lastNote?: { body: string; createdAt: string; author: { name: string } }
+  lastNote?: { body: string; assessment: string | null; plan: string | null; subjective: string | null; createdAt: string; author: { name: string } }
   clinical: boolean
 }
 
@@ -81,7 +81,7 @@ export default function PatientOverview({ problems, vitals, labs, visits, meds, 
           <Card icon={ScrollText} title="Last note">
             {lastNote ? (
               <>
-                <p className="text-sm text-foreground line-clamp-4 whitespace-pre-wrap">{lastNote.body}</p>
+                <p className="text-sm text-foreground line-clamp-4 whitespace-pre-wrap">{lastNote.assessment ?? lastNote.plan ?? lastNote.subjective ?? lastNote.body}</p>
                 <p className="mt-2 text-xs text-muted-foreground">{lastNote.author.name} · {format(new Date(lastNote.createdAt), "MMM d, yyyy")}</p>
               </>
             ) : empty}

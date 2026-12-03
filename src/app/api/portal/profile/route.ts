@@ -16,6 +16,6 @@ export async function PATCH(request: NextRequest) {
     data,
     select: { phone: true, address: true },
   })
-  await audit(`patient:${patient.id}`, "UPDATE_PROFILE", "Patient", patient.id)
+  await audit(patient.actor, "UPDATE_PROFILE", "Patient", patient.id, patient.viaProxy ? { forPatientId: patient.id } : undefined)
   return Response.json({ data: updated })
 }

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  BarChart3, CalendarDays, DatabaseBackup, Settings, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
+  BarChart3, CalendarClock, CalendarDays, DatabaseBackup, FlaskConical, ListTodo, FolderOpen, Settings, ClipboardList, Inbox, MapPin, Receipt, LayoutDashboard, LogOut, Menu, Plus, Rocket, Search, ShieldCheck, Stethoscope, UserCog, Users, X,
 } from "lucide-react"
 import ThemeToggle from "@/components/shared/ThemeToggle"
 import CommandPalette from "./CommandPalette"
+import IdleGuard from "@/components/shared/IdleGuard"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import NewPatientForm from "./NewPatientForm"
 import { ROLE_LABEL, type Role } from "@/config/roles"
@@ -15,11 +16,12 @@ import { BRAND } from "@/config/brand"
 
 const ICONS = {
   dashboard: LayoutDashboard, patients: Users, schedule: CalendarDays, inbox: Inbox,
+  documents: FolderOpen, tasks: ListTodo, availability: CalendarClock, labs: FlaskConical,
   staff: ShieldCheck, audit: ClipboardList, waitlist: Rocket, billing: Receipt, reports: BarChart3, locations: MapPin, backups: DatabaseBackup, settings: Settings,
 }
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
 
-export default function AdminShell({ name, role, nav, canAddPatient, children }: { name: string; role: Role; nav: NavItem[]; canAddPatient: boolean; children: React.ReactNode }) {
+export default function AdminShell({ name, role, nav, canAddPatient, idleMinutes, children }: { name: string; role: Role; nav: NavItem[]; canAddPatient: boolean; idleMinutes: number; children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [drawer, setDrawer] = useState(false)
@@ -110,6 +112,7 @@ export default function AdminShell({ name, role, nav, canAddPatient, children }:
 
   return (
     <div className="min-h-screen bg-background lg:pl-64 print:pl-0 print:bg-white print:min-h-0">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground">Skip to main content</a>
       {/* Desktop sidebar */}
       <aside className="hidden lg:block print:hidden fixed inset-y-0 left-0 w-64 border-r border-border bg-card">{sidebar}</aside>
 
@@ -148,7 +151,8 @@ export default function AdminShell({ name, role, nav, canAddPatient, children }:
         )}
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 print:p-0 print:max-w-none">{children}</main>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 sm:px-6 py-8 print:p-0 print:max-w-none focus:outline-none">{children}</main>
+      <IdleGuard minutes={idleMinutes} kind="staff" />
 
       <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onNewPatient={canAddPatient ? () => { setPalette(false); setNewPatient(true) } : undefined} />
       <Dialog open={newPatient} onOpenChange={(o) => setNewPatient(o)}>

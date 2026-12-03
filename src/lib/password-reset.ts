@@ -27,6 +27,6 @@ export async function consumePasswordReset(token: string, newPassword: string) {
   // usedAt guard in the where clause makes double-submits a no-op.
   const used = await prisma.passwordResetToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } })
   if (used.count === 0) return null
-  await prisma.patient.update({ where: { id: row.patientId }, data: { password, passwordChangedAt: new Date() } })
+  await prisma.patient.update({ where: { id: row.patientId }, data: { password, passwordChangedAt: new Date(), failedLogins: 0, lockedUntil: null } })
   return row.patientId
 }

@@ -29,6 +29,6 @@ export async function POST(request: NextRequest) {
     create: { appointmentId: appt.id, occurrenceAt: data.occurrenceAt, status: "CANCELLED" },
     update: { status: "CANCELLED" },
   })
-  await audit(`patient:${patient.id}`, "MARK_CANCELLED", "Appointment", appt.id)
+  await audit(patient.actor, "MARK_CANCELLED", "Appointment", appt.id, patient.viaProxy ? { forPatientId: patient.id } : undefined)
   return Response.json({ ok: true })
 }

@@ -59,17 +59,17 @@ export function VitalsForm({ patientId }: { patientId: number }) {
   )
 }
 
-export function LabForm({ patientId }: { patientId: number }) {
+export function LabForm({ patientId, orders = [] }: { patientId: number; orders?: { id: number; tests: string[] }[] }) {
   const { busy, submit } = useSubmit(`/api/patients/${patientId}/labs`, "Result added")
-  const empty = { testName: "", value: "", unit: "", refLow: "", refHigh: "", collectedAt: "", note: "" }
+  const empty = { testName: "", value: "", unit: "", refLow: "", refHigh: "", collectedAt: "", note: "", labOrderId: "" }
   const [l, setL] = useState(empty)
-  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setL({ ...l, [k]: e.target.value })
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setL({ ...l, [k]: e.target.value })
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
         submit(
-          { ...l, value: Number(l.value), refLow: num(l.refLow), refHigh: num(l.refHigh), collectedAt: l.collectedAt || new Date().toISOString() },
+          { ...l, value: Number(l.value), refLow: num(l.refLow), refHigh: num(l.refHigh), collectedAt: l.collectedAt || new Date().toISOString(), labOrderId: l.labOrderId ? Number(l.labOrderId) : null },
           () => setL(empty),
         )
       }}
@@ -84,6 +84,15 @@ export function LabForm({ patientId }: { patientId: number }) {
         <div className="space-y-1"><Label htmlFor="l-hi" className="text-xs">Ref high</Label><Input id="l-hi" type="number" step="any" value={l.refHigh} onChange={set("refHigh")} /></div>
         <div className="space-y-1 col-span-2"><Label htmlFor="l-date" className="text-xs">Collected</Label><Input id="l-date" type="date" value={l.collectedAt} onChange={set("collectedAt")} /></div>
         <div className="space-y-1 col-span-2 sm:col-span-3 lg:col-span-4"><Label htmlFor="l-note" className="text-xs">Note (optional)</Label><Input id="l-note" maxLength={500} value={l.note} onChange={set("note")} /></div>
+        {orders.length > 0 && (
+          <div className="space-y-1 col-span-2 sm:col-span-3 lg:col-span-6">
+            <Label htmlFor="l-order" className="text-xs">For order (marks it resulted)</Label>
+            <select id="l-order" value={l.labOrderId} onChange={set("labOrderId")} className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm">
+              <option value="">Not linked to an order</option>
+              {orders.map((o) => <option key={o.id} value={o.id}>#{o.id}: {o.tests.join(", ")}</option>)}
+            </select>
+          </div>
+        )}
       </div>
       <Button type="submit" size="sm" disabled={busy}>Add result</Button>
     </form>

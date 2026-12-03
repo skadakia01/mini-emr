@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { deleteDocumentObjects } from "@/lib/storage"
 import { actorOf, audit, parseBody, parseId, patientSelect, requireStaff } from "@/lib/api"
 import { patientUpdateSchema } from "@/lib/validation"
 
@@ -51,7 +52,10 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
   if (!id) return notFound()
 
   try {
+    // Object-storage files aren't covered by the cascade: collect their keys first.
+    const keys = (await prisma.document.findMany({ where: { patientId: id, storageKey: { not: null } }, select: { storageKey: true } })).map((d) => d.storageKey)
     await prisma.patient.delete({ where: { id } })
+    await deleteDocumentObjects(keys)
     await audit(actorOf(staff), "DELETE", "Patient", id)
     return Response.json({ data: { deleted: true } })
   } catch (e) {

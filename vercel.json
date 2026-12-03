@@ -1,4 +1,8 @@
 {
   "buildCommand": "npm run vercel-build",
-  "crons": [{ "path": "/api/cron/reminders", "schedule": "0 14 * * *" }]
+  "crons": [
+    { "path": "/api/cron/reminders", "schedule": "0 14 * * *" },
+    { "path": "/api/cron/payment-plans", "schedule": "0 15 * * *" },
+    { "path": "/api/cron/maintenance", "schedule": "0 8 * * *" }
+  ]
 }

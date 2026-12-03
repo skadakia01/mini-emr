@@ -10,7 +10,9 @@ import { changePasswordSchema } from "@/lib/validation"
 export async function POST(request: NextRequest) {
   const patient = await getPatientFromSession()
   if (!patient) return Response.json({ error: "Unauthorized" }, { status: 401 })
-  if (!rateLimit(`patient-pw:${patient.id}`)) return tooManyRequests()
+  // A caregiver can never change the password of the record they're viewing.
+  if (patient.viaProxy) return Response.json({ error: "Switch back to your own account to change your password." }, { status: 403 })
+  if (!(await rateLimit(`patient-pw:${patient.id}`))) return tooManyRequests()
   const { data, error } = await parseBody(request, changePasswordSchema)
   if (error) return error
 

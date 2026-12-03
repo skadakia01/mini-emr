@@ -2,7 +2,7 @@ import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { actorOf, audit, parseBody, parseId, requireStaff } from "@/lib/api"
 import { refillDecisionSchema } from "@/lib/validation"
-import { sendPush } from "@/lib/push"
+import { notifyPatient } from "@/lib/notify"
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { staff, denied } = await requireStaff("refill:decide")
@@ -21,6 +21,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!count) return Response.json({ error: "Request not found or already decided" }, { status: 409 })
   await audit(actorOf(staff), data.status, "RefillRequest", id)
   const req = await prisma.refillRequest.findUnique({ where: { id: id! }, select: { prescription: { select: { patientId: true } } } })
-  if (req) await sendPush({ patientId: req.prescription.patientId }, { title: "Refill request update", body: "Your care team responded to your refill request.", url: "/prescriptions" })
+  if (req) await notifyPatient(req.prescription.patientId, { push: { title: "Refill request update", body: "Your care team responded to your refill request.", url: "/prescriptions" }, sms: "Your care team responded to your refill request." })
   return Response.json({ data: { status: data.status } })
 }

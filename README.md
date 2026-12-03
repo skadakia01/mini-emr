@@ -4,9 +4,11 @@ A full-stack Electronic Medical Records system with a **patient portal** and a *
 
 **Landing page** (`/`): product overview, coming-soon waitlist, links to both demos. **Installable** on iPhone, Android, Mac and Windows as a PWA.
 
-**Patient portal** (`/login`): sidebar layout matching the staff console (slide-out menu on phones); dashboard, appointments with self-cancel and calendar export, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance, documents, PHQ-9/GAD-7 check-ins, push notifications.
+**Patient portal** (`/login`): sidebar layout matching the staff console (slide-out menu on phones), **English and Spanish**; dashboard, **online booking**, **online check-in** with copay, appointments with self-cancel and calendar export, **intake and consent forms signed online**, **visit summaries**, **caregiver (proxy) access**, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance with **saved cards and payment plans**, documents, PHQ-9/GAD-7 check-ins, push / email / **text** notifications with per-patient preferences.
 
-**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, notes), day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist.
+**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, **signed SOAP notes with templates and amendments**), **lab orders and result tracking**, **tasks**, **provider availability**, practice-wide **documents with a review queue**, day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist. **Single sign-on**, account lockout and idle sign-out for staff.
+
+**Production readiness (v4.2)**: shared rate limiting (Postgres or Redis), documents in S3-compatible storage with ClamAV virus scanning, structured logs and Sentry error reports, Playwright browser tests with accessibility checks in CI, an uptime workflow, a data-retention job, and a [HIPAA compliance checklist](docs/COMPLIANCE.md).
 
 ---
 
@@ -141,6 +143,8 @@ Seeded staff (password `Staff123!` for all):
 
 Sign in as each one to see how the console changes: the sidebar, buttons and chart tabs only show what that role is allowed to do.
 
+The seed also sets up demos for the v4.2 features: Dr. Casey Clinician and Nico Nurse take online bookings; Mark has a visit tomorrow (so online check-in is open), a signed visit note with a patient summary, an unsigned draft, an open and an overdue lab order, and tasks; Lisa has an insurance card waiting in the review queue and is Mark's caregiver (sign in as Lisa and use the **Viewing** switcher). The practice copay is $25.
+
 Password-reset emails are printed to the dev server console unless `RESEND_API_KEY` is set.
 
 Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/sbraford/73f63d75bb995b6597754c1707e40cc2)):
@@ -157,20 +161,27 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/` | Landing page + waitlist |
 | `/login` | Patient portal login |
 | `/dashboard` | Patient dashboard |
-| `/appointments` | 3-month appointment schedule + "Add to calendar" (.ics) |
+| `/appointments` | 3-month appointment schedule + "Add to calendar" (.ics), check-in buttons |
+| `/appointments/book` | Book a visit online (open slots for the next 4 weeks) |
+| `/appointments/check-in` | Online check-in: confirm details and insurance, sign forms, pay copay |
+| `/forms` | Intake and consent forms to sign online (`/forms/:kind` to fill one in) |
 | `/prescriptions` | 3-month refill schedule + request refill |
-| `/health` | Conditions, allergies, meds, vitals charts, labs; print / save as PDF |
+| `/health` | Visit summaries, tests ordered, conditions, allergies, meds, vitals charts, labs; print / save as PDF |
 | `/messages` | Secure messages with the care team |
 | `/visit/:room` | Video visit (opens 15 min before) |
-| `/billing` | Balance, statements, insurance |
+| `/billing` | Balance, statements, insurance, saved cards; pay with a saved card or set up a payment plan from a statement |
 | `/documents` | Upload / download documents |
 | `/screenings` | PHQ-9 and GAD-7 check-ins |
 | `/access-log` | Who accessed my record |
-| `/profile` | Contact details, allergies on file, change password |
+| `/profile` | Contact details, allergies, notification channels and language, caregiver access, change password |
 | `/forgot-password` | Request a reset link (`/reset-password?token=…` completes it) |
 | `/admin` | Practice dashboard: today's visits, refill requests, week ahead, patient search |
 | `/admin/patients/:id` | Appointments, visit log, prescriptions, allergies and clinical notes |
 | `/admin/patients` | Patient search + pagination |
+| `/admin/tasks` | My tasks, all open tasks, completed (`?patientId=` filters to one patient) |
+| `/admin/availability` | Providers' weekly hours, time off and online-booking settings |
+| `/admin/lab-orders` | Open lab orders practice-wide, overdue flagged |
+| `/admin/documents` | Every patient's documents; "Needs review" queue for patient uploads and signed forms |
 | `/admin/schedule` | Day / week agenda with provider filter |
 | `/admin/billing` | A/R aging, open invoices; `/admin/billing/:id` invoice + payments |
 | `/admin/reports` | KPIs and charts (Admin only) |
@@ -185,7 +196,10 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | `/admin/account` | Change your own password |
 | `/admin/login` | Staff login |
 | `/api/health` | Health check for uptime monitors (checks DB) |
-| `/api/cron/reminders` | Daily reminder job (Vercel Cron, needs `CRON_SECRET`) |
+| `/api/cron/reminders` | Daily reminders by email / text / push (Vercel Cron, needs `CRON_SECRET`) |
+| `/api/cron/payment-plans` | Daily: charges payment-plan installments that are due |
+| `/api/cron/maintenance` | Daily: data-retention sweep (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)) |
+| `/api/admin/sso/start` | Staff single sign-on (OIDC); callback at `/api/admin/sso/callback` |
 
 ---
 
@@ -215,6 +229,11 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 | View billing and A/R | ✅ | — | — | ✅ | ✅ | ✅ |
 | Invoices, payments, insurance policies, claims | ✅ | — | — | ✅ | ✅ | — |
 | Reports, locations, waitlist | ✅ | — | — | — | — | ✅ |
+| Order labs | ✅ | ✅ | — | — | — | — |
+| Mark specimens collected, enter results, sign notes | ✅ | ✅ | ✅ | — | — | — |
+| Tasks (create, complete, reassign) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Edit any provider's availability | ✅ | own | own | — | — | ✅ |
+| Review patient uploads, grant caregiver access | ✅ | ✅ | ✅ | ✅ | — | ✅ |
 | Delete patients, manage staff, audit log, settings, backups | ✅ | — | — | — | — | — |
 
 How it works:
@@ -234,14 +253,21 @@ Patient data is PHI, so the app treats every request as untrusted:
 - **Staff sessions** are HMAC-signed `<staffId>.<issuedAt>.<expiry>` tokens, 8h TTL, `httpOnly` + `SameSite=Strict`. Role and active status are read from the database on every request, so role changes and deactivation take effect immediately.
 - **Patient sessions** are NextAuth JWTs with an 8h max age.
 - **Password changes and resets revoke every other session** (`passwordChangedAt` vs. session issue time). Reset tokens are single-use, expire in 1 hour, and only their SHA-256 hash is stored. Forgot-password answers identically for unknown emails.
-- **Logins are timing-safe** against account enumeration and **rate-limited** (staff: 5 / 15 min / IP, patient: 10, reset requests: 5).
+- **Logins are timing-safe** against account enumeration and **rate-limited** (staff: 5 / 15 min / IP, patient: 10, reset requests: 5). Limits are shared by every server instance (a Postgres table, or Upstash Redis when configured).
+- **Account lockout**: 5 wrong passwords (or 2FA codes) in a row lock the account for 15 minutes. Admins can unlock staff (Admin → Staff); a password reset unlocks patients.
+- **Single sign-on** for staff with any OpenID Connect provider (PKCE, state and nonce checked). Accounts are matched by verified email and must already exist. `SSO_REQUIRED=true` turns off passwords for everyone but admins.
+- **Idle sign-out**: staff after the minutes set in Settings (default 15), patients after 30, with a one-minute warning, shared across tabs. Video visits count as activity.
+- **Caregiver access** is re-checked on every request, so revoking it takes effect at once. Audit entries record the person who actually acted. A caregiver can't change the patient's password or share their record.
 - **Allergy check on prescribing**: the server rejects a prescription matching a recorded allergy unless the prescriber explicitly overrides, which is audited as `CREATE_ALLERGY_OVERRIDE`.
-- **Clinical notes are append-only**; there is no edit or delete endpoint.
+- **Signed notes are locked.** Drafts are private to their author and can be edited or discarded; once signed, a note can only be corrected with an amendment that's shown under it.
 - **Input validation** with Zod on every write; unknown fields are stripped, which blocks mass assignment (e.g. moving an appointment to another patient).
 - **Audit log** (`AuditLog` table) records every login, failed login, create, update, and delete with actor and IP. Shown on the admin dashboard.
 - **Security headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy; `Cache-Control: no-store` on all API responses.
 
-Known limits (marked `ponytail:` in code): rate limiting is in-memory per instance (use Redis/Upstash when running multiple instances); allergy matching is by name only (no drug-class mapping); email has no retry queue.
+- **Uploads**: type checked from the bytes, optional ClamAV scan (uploads are refused when the scanner is configured but down), stored in Postgres or S3-compatible storage, served with a sandboxed CSP.
+- **Error reports** (Sentry) carry the route template, error type and a scrubbed stack only.
+
+Known limits (marked `ponytail:` in code): allergy matching is by name only (no drug-class mapping); email and SMS have no retry queue; idle sign-out is enforced in the browser (the server still ends sessions after 8 hours); the PDF writer for signed forms handles text only.
 
 ## Deployment to Vercel + Neon PostgreSQL
 
@@ -304,11 +330,12 @@ Deploy, then sign in at `/admin/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` and
 | `npm run dev` | Dev server (Turbopack) |
 | `npm run build` | `prisma generate` + production build |
 | `npm run start` | Start production server |
-| `npm test` | Unit tests (schedule expansion, session tokens, validation, rate limit) |
+| `npm test` | Unit tests (needs the database for the rate-limit test): schedule and slot math, time zones, session tokens, validation, S3 signing, PDF output, lockout, OIDC checks |
+| `npm run test:e2e` | Playwright browser tests with axe accessibility checks (see below) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run db:migrate` | Apply pending migrations |
-| `npm run db:seed` | **Wipes** and seeds demo data (gist patients + 3 staff) |
+| `npm run db:seed` | **Wipes** and seeds demo data (gist patients + 6 staff + v4.2 demos) |
 | `npm run staff:bootstrap` | Create the first admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` if none exists |
 
 ## Data Models
@@ -324,7 +351,12 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 2. **Dashboard**: greeting, week-ahead stats, upcoming visits and refills, contact card with allergies
 3. **Appointments**: every visit for the next 3 months with time range and status; **Cancel visit** (24h+ notice, one date only); **Add to calendar** (.ics, cancelled visits excluded)
 4. **Prescriptions**: refill dates per medication, "Due soon" flags, **Request refill** with an optional note and live request status
-5. **Profile**: edit phone and address, see allergies on file, change password (signs out everywhere)
+5. **Profile**: edit phone and address, see allergies on file, choose email / text / push and English or Spanish, give or remove caregiver access, change password (signs out everywhere)
+6. **Book a visit**: pick in person or video and a provider, then an open time; the server re-checks the slot so two people can't book the same one
+7. **Check in online** (from 3 days before a visit): confirm details and insurance, sign any missing forms, pay the copay by card or at the desk; staff see "Checked in" on the dashboard
+8. **Forms**: intake (yearly), consent to treatment, privacy notice and video-visit consent, signed by typing your name; each becomes a PDF in Documents
+9. **Caregivers**: someone with access uses the **Viewing** switcher to manage the other person's portal
+10. **Billing**: save a card with Stripe, pay a statement in one click, or split it into 2–12 monthly payments
 
 ### Staff Console
 
@@ -334,6 +366,11 @@ See [`prisma/schema.prisma`](prisma/schema.prisma). Core: `Patient`, `Appointmen
 4. **Staff** (Admin): add people, pick one of six roles (each with a one-line description of what it can do), change roles, reset passwords, deactivate (instant sign-out)
 5. **Audit log** (Admin): filter by actor, action, and record type
 6. **My account**: change your password (keeps this session, ends the others)
+7. **Notes** tab: SOAP, progress, phone and procedure templates; save drafts, sign to lock, amend signed notes; an optional plain-language summary is shared with the patient when signed
+8. **Lab orders**: order from the Labs tab, mark collected, link results to the order; abnormal results create a task for whoever ordered the test
+9. **Tasks**: assign follow-ups to a person or a role, with due dates; "My tasks" is on the dashboard
+10. **Availability**: weekly hours per location and visit type, time off, slot length, and whether patients can book online
+11. **Documents**: every patient's files with a **Needs review** queue for patient uploads and signed forms
 
 ---
 
@@ -359,8 +396,9 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 | `db` | Postgres 17 with a persistent volume |
 | `coturn` | TURN relay for video visits (UDP/TCP 3478, relay ports 49160–49200; open them in your firewall) |
 | `backup` | Nightly `pg_dump`, encrypted with `ENCRYPTION_KEY`, kept `BACKUP_KEEP_DAYS` days in the `backups` volume |
+| `clamav` | Virus scanner for uploads (the app uses it automatically; first start downloads signatures for a few minutes) |
 
-Point a DNS A record for `DOMAIN` at the server first. Copy the `backups` volume off-site (e.g. `aws s3 sync` on a cron) for disaster recovery.
+Point a DNS A record for `DOMAIN` at the server first. Copy the `backups` volume off-site (e.g. `aws s3 sync` on a cron) for disaster recovery. If documents are in S3 (`S3_BUCKET`), they aren't inside database backups: turn on bucket versioning instead. Add the three `/api/cron/*` jobs to the server's crontab (daily, with the `CRON_SECRET` bearer header).
 
 ## Payments, claims and backups
 
@@ -372,6 +410,27 @@ Point a DNS A record for `DOMAIN` at the server first. Copy the `backups` volume
 ## Installing the app
 
 The app is a Progressive Web App: in Chrome/Edge (desktop or Android) use **Install app** on the landing page or the browser's install icon; on iPhone/iPad use **Share → Add to Home Screen**. The service worker caches only build assets and the offline screen, never patient data. Publishing to the App Store / Play Store means wrapping it with a tool like Capacitor; the codebase doesn't need to change.
+
+## Browser tests (Playwright)
+
+```bash
+createdb mini_emr_e2e
+export DATABASE_URL=postgresql://localhost:5432/mini_emr_e2e
+npx prisma migrate deploy && npm run db:seed   # tests change data: reseed before each run
+npm run build
+npx playwright install chromium                # first time only
+npm run test:e2e
+```
+
+The tests cover booking, forms, check-in, caregiver switching, Spanish, signing and amending notes, the review queue, role restrictions and account lockout, and run axe accessibility checks (WCAG 2.2 AA, serious and critical issues fail the test). CI runs them on every push.
+
+## Monitoring and operations
+
+- **Uptime**: point any monitor at `GET /api/health` (200 = up, 503 = database unreachable). `.github/workflows/uptime.yml` is a free fallback: set the repository variable `HEALTHCHECK_URL` and GitHub emails you when it fails.
+- **Errors**: set `SENTRY_DSN`. Every server error is also logged as one JSON line (`{"level":"error","event":"request_error",…}`), ready for any log service.
+- **Scheduled jobs** (`vercel.json`, or cron on your server, each with `Authorization: Bearer $CRON_SECRET`): reminders, payment plans, maintenance.
+- **Integration status**: Admin → Settings shows which optional services are configured.
+- **Compliance**: see [docs/COMPLIANCE.md](docs/COMPLIANCE.md) for BAAs, the go-live checklist and breach response.
 
 ## Development Notes
 

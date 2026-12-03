@@ -1,6 +1,6 @@
 {
   "name": "mini-emr",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -13,7 +13,8 @@
     "vercel-build": "prisma generate && prisma migrate deploy && tsx prisma/bootstrap-admin.ts && next build",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "staff:bootstrap": "tsx prisma/bootstrap-admin.ts"
+    "staff:bootstrap": "tsx prisma/bootstrap-admin.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -44,6 +45,8 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",

@@ -37,7 +37,9 @@ async function main() {
   // Dev/demo only — wipes everything.
   await prisma.auditLog.deleteMany()
   await prisma.clinicalNote.deleteMany()
-  await prisma.patient.deleteMany() // cascades appointments, prescriptions, allergies, tokens, requests
+  await prisma.task.deleteMany()
+  await prisma.patient.deleteMany() // cascades appointments, prescriptions, allergies, tokens, requests, lab orders, forms, proxies, plans
+  await prisma.rateLimit.deleteMany()
   await prisma.staff.deleteMany()
   await prisma.waitlistSignup.deleteMany()
   await prisma.telehealthSignal.deleteMany()
@@ -64,7 +66,7 @@ async function main() {
   ])
 
   const staffPassword = await bcrypt.hash("Staff123!", 12)
-  const [, clinician] = await Promise.all([
+  const [, clinician, , nurse] = await Promise.all([
     prisma.staff.create({ data: { name: "Alex Admin", email: "admin@mini-emr.dev", role: "ADMIN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Dr. Casey Clinician", email: "clinician@mini-emr.dev", role: "CLINICIAN", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Frankie FrontDesk", email: "frontdesk@mini-emr.dev", role: "FRONT_DESK", password: staffPassword } }),
@@ -121,7 +123,7 @@ async function main() {
     ],
   })
   await prisma.clinicalNote.create({
-    data: { patientId: first.id, authorId: clinician.id, body: "Initial intake. BP 128/82. Continue current medications; follow up in 4 weeks." },
+    data: { patientId: first.id, authorId: clinician.id, body: "Initial intake. BP 128/82. Continue current medications; follow up in 4 weeks.", status: "SIGNED", signedAt: new Date(Date.now() - 90 * 864e5), signedById: clinician.id, createdAt: new Date(Date.now() - 90 * 864e5) },
   })
 
   // Six months of vitals, trending the way a real chart would (BP coming down on treatment).
@@ -227,7 +229,67 @@ async function main() {
   })
   await prisma.staff.updateMany({ data: { primaryLocationId: downtown.id } })
 
-  console.log(`Seeded ${data.users.length} patients and 3 staff (password Staff123!).`)
+  // ── v4.2 demo data ─────────────────────────────────────────────────────────
+  // Online booking: the clinician sees patients Mon–Fri (mornings in person, afternoons either); the
+  // nurse does video visits Tue/Thu mornings.
+  await prisma.staff.update({ where: { id: clinician.id }, data: { selfBookable: true, slotMinutes: 30 } })
+  await prisma.staff.update({ where: { id: nurse.id }, data: { selfBookable: true, slotMinutes: 20 } })
+  await prisma.providerSchedule.createMany({
+    data: [
+      ...[1, 2, 3, 4, 5].flatMap((weekday) => [
+        { staffId: clinician.id, weekday, startMinute: 9 * 60, endMinute: 12 * 60, locationId: downtown.id, visitType: "IN_PERSON" as const },
+        { staffId: clinician.id, weekday, startMinute: 13 * 60, endMinute: 16 * 60, locationId: downtown.id, visitType: null },
+      ]),
+      ...[2, 4].map((weekday) => ({ staffId: nurse.id, weekday, startMinute: 9 * 60, endMinute: 12 * 60, locationId: null, visitType: "TELEHEALTH" as const })),
+    ],
+  })
+  await prisma.practiceSettings.upsert({ where: { id: 1 }, create: { id: 1, copayCents: 2500 }, update: { copayCents: 2500 } })
+
+  // A visit tomorrow morning so online check-in is open.
+  const tomorrow = new Date(Date.now() + day)
+  tomorrow.setHours(10, 0, 0, 0)
+  await prisma.appointment.create({
+    data: { patientId: first.id, providerId: clinician.id, providerName: clinician.name, dateTime: tomorrow, durationMinutes: 30, locationId: downtown.id, reason: "Blood pressure follow-up" },
+  })
+
+  // Signed SOAP note with a patient summary, plus an unsigned draft.
+  await prisma.clinicalNote.create({
+    data: {
+      patientId: first.id, authorId: clinician.id, template: "SOAP", status: "SIGNED", signedAt: new Date(Date.now() - 14 * day), signedById: clinician.id, createdAt: new Date(Date.now() - 14 * day),
+      subjective: "Follow-up for hypertension. Home readings 125–135/80–85. No headaches or chest pain. Taking lisinopril daily.",
+      objective: "BP 132/84, HR 72, BMI 27.1. Heart regular, lungs clear.",
+      assessment: "Essential hypertension, improving. Prediabetes (A1c 6.1).",
+      plan: "Continue lisinopril 10 mg. Lipid panel and TSH ordered. Diet and walking 30 min/day. Follow up in 4 weeks.",
+      patientSummary: "Your blood pressure is getting better. Keep taking lisinopril every day and keep logging your home readings. We ordered two blood tests: please don't eat for 12 hours before the lipid test. Aim for a 30-minute walk most days. See you in about 4 weeks.",
+    },
+  })
+  await prisma.clinicalNote.create({
+    data: { patientId: first.id, authorId: clinician.id, template: "PHONE", subjective: "Patient called asking whether to fast before the blood draw.", plan: "Advised 12-hour fast for the lipid panel; water is fine." },
+  })
+
+  await prisma.labOrder.create({
+    data: { patientId: first.id, orderedById: clinician.id, tests: ["Lipid panel"], diagnosisCodes: ["I10"], instructions: "Fast for 12 hours before the draw (water is fine).", createdAt: new Date(Date.now() - 3 * day) },
+  })
+  await prisma.labOrder.create({
+    data: { patientId: first.id, orderedById: clinician.id, tests: ["TSH"], diagnosisCodes: ["R53.83"], status: "COLLECTED", collectedAt: new Date(Date.now() - 9 * day), createdAt: new Date(Date.now() - 10 * day) },
+  })
+
+  await prisma.task.createMany({
+    data: [
+      { title: "Call Mark about his A1c trend", details: "A1c 6.1 → discuss diet and recheck in 3 months.", patientId: first.id, assigneeId: clinician.id, dueAt: new Date(Date.now() + day), createdById: clinician.id },
+      { title: "Verify Lisa's new insurance card", patientId: lisa.id, assigneeRole: "FRONT_DESK", dueAt: new Date(Date.now() + 2 * day), createdById: clinician.id },
+      { title: "TSH result overdue from lab", patientId: first.id, assigneeRole: "NURSE", urgent: true, createdById: clinician.id },
+    ],
+  })
+
+  // A patient upload waiting in the review queue (1×1 PNG).
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
+  await prisma.document.create({ data: { patientId: lisa.id, filename: "insurance-card-front.png", mimeType: "image/png", size: png.length, category: "INSURANCE_CARD", data: png, uploadedByPatient: true } })
+
+  // Lisa is Mark's caregiver (spouse): signed in as Lisa, she can switch to Mark's record.
+  await prisma.patientProxy.create({ data: { patientId: first.id, proxyId: lisa.id, relationship: "Spouse", grantedById: clinician.id } })
+
+  console.log(`Seeded ${data.users.length} patients and 6 staff (password Staff123!).`)
 }
 
 main()

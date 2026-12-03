@@ -50,3 +50,8 @@ prisma/*.db-journal
 # Claude Code internal files
 CLAUDE.md
 AGENTS.md
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

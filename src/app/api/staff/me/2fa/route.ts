@@ -25,7 +25,7 @@ export async function POST() {
 export async function PUT(request: NextRequest) {
   const staff = await getCurrentStaff()
   if (!staff) return Response.json({ error: "Unauthorized" }, { status: 401 })
-  if (!rateLimit(`2fa:${staff.id}`, 10)) return tooManyRequests()
+  if (!(await rateLimit(`2fa:${staff.id}`, 10))) return tooManyRequests()
   const { data, error } = await parseBody(request, totpCodeSchema)
   if (error) return error
   const row = await prisma.staff.findUniqueOrThrow({ where: { id: staff.id } })
@@ -41,7 +41,7 @@ export async function DELETE(request: NextRequest) {
   const staff = await getCurrentStaff()
   if (!staff) return Response.json({ error: "Unauthorized" }, { status: 401 })
   if ((await getSettings()).require2fa) return Response.json({ error: "Your practice requires two-factor authentication." }, { status: 409 })
-  if (!rateLimit(`2fa:${staff.id}`, 10)) return tooManyRequests()
+  if (!(await rateLimit(`2fa:${staff.id}`, 10))) return tooManyRequests()
   const { data, error } = await parseBody(request, totpCodeSchema)
   if (error) return error
   const row = await prisma.staff.findUniqueOrThrow({ where: { id: staff.id } })

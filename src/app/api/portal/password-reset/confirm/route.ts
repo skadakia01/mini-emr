@@ -4,7 +4,7 @@ import { consumePasswordReset } from "@/lib/password-reset"
 import { resetConfirmSchema } from "@/lib/validation"
 
 export async function POST(request: NextRequest) {
-  if (!rateLimit(`pw-reset-confirm:${await clientIp()}`, 10)) return tooManyRequests()
+  if (!(await rateLimit(`pw-reset-confirm:${await clientIp()}`, 10))) return tooManyRequests()
   const { data, error } = await parseBody(request, resetConfirmSchema)
   if (error) return error
 

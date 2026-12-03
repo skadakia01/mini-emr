@@ -7,6 +7,8 @@ import StatusBadge from "@/components/shared/StatusBadge"
 import CancelVisitButton from "@/components/portal/CancelVisitButton"
 import JoinVideoButton from "@/components/telehealth/JoinVideoButton"
 import { prisma } from "@/lib/prisma"
+import { getT } from "@/lib/i18n-server"
+import { checkInOpen } from "@/lib/checkin"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Appointments" }
@@ -24,8 +26,10 @@ function dateLabel(date: Date) {
   return format(date, "EEEE, MMMM d")
 }
 
-export default async function AppointmentsPage() {
+export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ booked?: string; checkedin?: string }> }) {
   const patient = await requirePatient()
+  const { t } = await getT()
+  const sp = await searchParams
 
   const now = new Date()
   const locationsById = new Map((await prisma.location.findMany()).map((l) => [l.id, l]))
@@ -55,19 +59,28 @@ export default async function AppointmentsPage() {
             <Calendar className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Upcoming Appointments</h1>
+            <h1 className="text-2xl font-bold text-foreground">{t("appt.title")}</h1>
             <p className="text-sm text-muted-foreground">Next 3 months · {expanded.length} occurrence{expanded.length !== 1 ? "s" : ""}</p>
           </div>
+          <Link href="/appointments/book" className="ml-auto inline-flex items-center gap-2 text-sm font-semibold px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90">
+            <CalendarPlus className="w-4 h-4" aria-hidden /> {t("appt.book")}
+          </Link>
           <a
             href="/api/portal/calendar"
             download
-            className="ml-auto inline-flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-lg border border-border bg-card hover:bg-muted transition-colors"
+            className="inline-flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-lg border border-border bg-card hover:bg-muted transition-colors"
           >
             <CalendarPlus className="w-4 h-4" />
             <span className="hidden sm:inline">Add to calendar</span>
           </a>
         </div>
       </div>
+
+      {(sp.booked || sp.checkedin) && (
+        <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+          {sp.booked ? t("appt.booked") : t("ci.done")}
+        </div>
+      )}
 
       {expanded.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-12 text-center shadow-sm">
@@ -141,6 +154,11 @@ export default async function AppointmentsPage() {
                             {appointment.visitType === "TELEHEALTH" && status === "SCHEDULED" && (
                               <JoinVideoButton appointmentId={appointment.id} occurrenceAt={occurrenceDate} durationMinutes={appointment.durationMinutes} base="/visit" now={now} />
                             )}
+                            {status === "SCHEDULED" && (appointment.checkIns.some((c) => +c.occurrenceAt === +occurrenceDate)
+                              ? <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{t("appt.checkedIn")}</span>
+                              : checkInOpen(occurrenceDate, now) && (
+                                <Link href={`/appointments/check-in?appointmentId=${appointment.id}&at=${encodeURIComponent(occurrenceDate.toISOString())}`} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:opacity-90">{t("appt.checkIn")}</Link>
+                              ))}
                             {cancellable && (
                               <CancelVisitButton
                                 appointmentId={appointment.id}

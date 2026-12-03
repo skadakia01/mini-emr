@@ -9,7 +9,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const patient = await getPatientFromSession()
   if (!patient) return Response.json({ error: "Unauthorized" }, { status: 401 })
   if (!stripeEnabled()) return Response.json({ error: "Online payments aren't set up yet. Please call the office." }, { status: 503 })
-  if (!rateLimit(`checkout:${patient.id}`, 10, 60 * 60_000)) return tooManyRequests()
+  if (!(await rateLimit(`checkout:${patient.id}`, 10, 60 * 60_000))) return tooManyRequests()
   const id = parseId((await params).id)
   const inv = id ? await prisma.invoice.findFirst({ where: { id, patientId: patient.id, status: "OPEN" }, include: { lines: true, payments: true } }) : null
   if (!inv) return Response.json({ error: "Invoice not found or already paid" }, { status: 404 })
@@ -28,6 +28,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     console.error("[stripe] checkout failed:", (e as Error).message)
     return Response.json({ error: "Online payment is temporarily unavailable. Please try again later or call the office." }, { status: 502 })
   }
-  await audit(`patient:${patient.id}`, "START_CHECKOUT", "Invoice", inv.id, { amountCents: balanceCents })
+  await audit(patient.actor, "START_CHECKOUT", "Invoice", inv.id, { amountCents: balanceCents, ...(patient.viaProxy && { forPatientId: patient.id }) })
   return Response.json({ data: { url: session.url } })
 }

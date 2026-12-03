@@ -6,7 +6,7 @@ import { resetRequestSchema } from "@/lib/validation"
 
 // Always answers the same way so the endpoint can't be used to discover registered emails.
 export async function POST(request: NextRequest) {
-  if (!rateLimit(`pw-reset:${await clientIp()}`)) return tooManyRequests()
+  if (!(await rateLimit(`pw-reset:${await clientIp()}`))) return tooManyRequests()
   const { data, error } = await parseBody(request, resetRequestSchema)
   if (error) return error
 

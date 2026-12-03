@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { actorOf, audit, parseBody, parseId, requireStaff } from "@/lib/api"
 import { appointmentCreateSchema } from "@/lib/validation"
+import { providerIdFor } from "@/lib/booking"
 
 export async function GET(request: NextRequest) {
   const { denied } = await requireStaff("patient:read")
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
   if (error) return error
 
   try {
-    const appointment = await prisma.appointment.create({ data })
+    const appointment = await prisma.appointment.create({ data: { ...data, providerId: await providerIdFor(data.providerName) } })
     await audit(actorOf(staff), "CREATE", "Appointment", appointment.id)
     return Response.json({ data: appointment }, { status: 201 })
   } catch (e) {

@@ -86,6 +86,9 @@ export const staffUpdateSchema = z.object({
   active: z.boolean(),
   password,
   reset2fa: z.literal(true),
+  unlock: z.literal(true),
+  selfBookable: z.boolean(),
+  slotMinutes: z.number().int().min(10).max(120),
 }).partial()
 
 export const profileSchema = z.object({ phone: optionalText(30), address: optionalText(300) })
@@ -136,6 +139,7 @@ export const labSchema = z
     refHigh: z.number().finite().nullish(),
     collectedAt: z.coerce.date(),
     note: optionalText(500),
+    labOrderId: z.number().int().positive().nullish(),
   })
   .refine((l) => l.refLow == null || l.refHigh == null || l.refLow <= l.refHigh, "Reference low must be ≤ high")
 
@@ -239,6 +243,8 @@ export const settingsSchema = z.object({
   invoiceFooter: optionalText(500),
   paymentTermsDays: z.number().int().min(0).max(120),
   require2fa: z.boolean(),
+  copayCents: z.number().int().min(0).max(1_000_00),
+  idleTimeoutMinutes: z.number().int().min(5).max(120),
 }).partial()
 
 export const totpCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") })
@@ -256,3 +262,100 @@ export const claimUpdateSchema = z.object({
   responseMessage: optionalText(1000),
   paidCents: z.number().int().min(0).max(100_000_00).nullish(),
 })
+
+// ── v4.2 ───────────────────────────────────────────────────────────────────
+export const documentReviewSchema = z.object({ reviewed: z.boolean() })
+
+const noteText = (max: number) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(max).nullish())
+const noteContent = {
+  template: z.enum(["SOAP", "PROGRESS", "PHONE", "PROCEDURE", "QUICK"]).nullish(),
+  body: noteText(10_000),
+  subjective: noteText(10_000),
+  objective: noteText(10_000),
+  assessment: noteText(10_000),
+  plan: noteText(10_000),
+  patientSummary: noteText(5_000),
+}
+const hasContent = (n: { body?: string | null; subjective?: string | null; objective?: string | null; assessment?: string | null; plan?: string | null }) =>
+  [n.body, n.subjective, n.objective, n.assessment, n.plan].some((x) => x && x.length > 0)
+export const noteCreateSchema = z
+  .object({ ...noteContent, sign: z.boolean().default(false), amendsNoteId: z.number().int().positive().nullish() })
+  .refine(hasContent, "Write something in at least one section")
+export const noteUpdateSchema = z.object({ ...noteContent, sign: z.boolean().optional() }).partial()
+
+export const taskCreateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    details: optionalText(2000),
+    patientId: z.number().int().positive().nullish(),
+    assigneeId: z.number().int().positive().nullish(),
+    assigneeRole: z.enum(ROLES).nullish(),
+    dueAt: optionalDate,
+    urgent: z.boolean().default(false),
+  })
+  .refine((t) => t.assigneeId || t.assigneeRole, "Assign the task to a person or a role")
+export const taskUpdateSchema = z.object({
+  status: z.enum(["OPEN", "DONE"]),
+  assigneeId: z.number().int().positive().nullable(),
+  assigneeRole: z.enum(ROLES).nullable(),
+  dueAt: optionalDate,
+  urgent: z.boolean(),
+}).partial()
+
+export const labOrderSchema = z.object({
+  tests: z.array(z.string().trim().min(1).max(100)).min(1, "Pick at least one test").max(20),
+  diagnosisCodes: z.array(icd10).max(12).default([]),
+  stat: z.boolean().default(false),
+  instructions: optionalText(500),
+})
+export const labOrderUpdateSchema = z.object({ action: z.enum(["collected", "cancel"]) })
+
+export const scheduleBlockSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    startMinute: z.number().int().min(0).max(1439),
+    endMinute: z.number().int().min(1).max(1440),
+    locationId: z.number().int().positive().nullish(),
+    visitType: z.enum(["IN_PERSON", "TELEHEALTH"]).nullish(),
+  })
+  .refine((b) => b.startMinute < b.endMinute, "Start must be before end")
+export const availabilitySchema = z.object({
+  selfBookable: z.boolean(),
+  slotMinutes: z.number().int().min(10).max(120),
+  blocks: z.array(scheduleBlockSchema).max(50),
+})
+export const timeOffSchema = z
+  .object({ startsAt: z.coerce.date(), endsAt: z.coerce.date(), reason: optionalText(200) })
+  .refine((t) => t.startsAt < t.endsAt, "Start must be before end")
+
+export const bookingSchema = z.object({
+  providerId: z.number().int().positive(),
+  start: z.coerce.date(),
+  visitType: z.enum(["IN_PERSON", "TELEHEALTH"]),
+  reason: optionalText(300),
+})
+
+export const formSubmitSchema = z.object({
+  answers: z.record(z.string().max(60), z.union([z.string().max(2000), z.boolean()])),
+  signatureName: z.string().trim().min(2).max(120),
+})
+
+export const checkInSchema = z.object({
+  appointmentId: z.number().int().positive(),
+  occurrenceAt: z.coerce.date(),
+  detailsConfirmed: z.literal(true, "Please confirm your details"),
+  insuranceConfirmed: z.boolean(),
+})
+
+export const proxyGrantSchema = z.object({ email, relationship: z.string().trim().min(1).max(50) })
+export const actingAsSchema = z.object({ patientId: z.number().int().positive().nullable() })
+
+export const notificationPrefsSchema = z.object({
+  notifyEmail: z.boolean(),
+  notifySms: z.boolean(),
+  notifyPush: z.boolean(),
+  locale: z.enum(["en", "es"]),
+}).partial()
+
+export const paymentPlanSchema = z.object({ installments: z.number().int().min(2).max(12), paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9]+$/) })
+export const savedCardPaySchema = z.object({ paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9]+$/) })

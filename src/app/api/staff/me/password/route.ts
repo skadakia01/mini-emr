@@ -9,7 +9,7 @@ import { changePasswordSchema } from "@/lib/validation"
 export async function POST(request: NextRequest) {
   const staff = await getCurrentStaff()
   if (!staff) return Response.json({ error: "Unauthorized" }, { status: 401 })
-  if (!rateLimit(`staff-pw:${staff.id}`)) return tooManyRequests()
+  if (!(await rateLimit(`staff-pw:${staff.id}`))) return tooManyRequests()
   const { data, error } = await parseBody(request, changePasswordSchema)
   if (error) return error
 

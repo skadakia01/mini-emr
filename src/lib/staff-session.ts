@@ -4,9 +4,23 @@ import { redirect } from "next/navigation"
 import type { StaffRole } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 
-import { STAFF_COOKIE, parseStaffToken } from "@/lib/staff-token"
+import { STAFF_COOKIE, STAFF_SESSION_TTL, createStaffToken, parseStaffToken } from "@/lib/staff-token"
 
 export { STAFF_COOKIE, STAFF_SESSION_TTL, createStaffToken, parseStaffToken, safeEqual } from "@/lib/staff-token"
+
+/** Issues the staff session cookie on a response (password and SSO logins). */
+export function setStaffSessionCookie(res: { cookies: { set: (name: string, value: string, opts: object) => unknown } }, staffId: number) {
+  res.cookies.set(STAFF_COOKIE, createStaffToken(staffId), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: STAFF_SESSION_TTL,
+    path: "/",
+  })
+}
+
+/** Password login is off for non-admins when SSO_REQUIRED=true (admins keep it as break-glass access). */
+export const passwordLoginAllowed = (role: string) => process.env.SSO_REQUIRED !== "true" || role === "ADMIN"
 
 const ALL = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "BILLER", "MANAGER"] as const
 // Chart access (notes, vitals, labs, video visits). Nurses chart but don't prescribe.
@@ -40,6 +54,9 @@ export const PERMISSIONS = {
   "waitlist:read": ["ADMIN", "MANAGER"],
   "settings:manage": ["ADMIN"],
   "backup:manage": ["ADMIN"],
+  "task:write": ALL,
+  "lab:order": PRESCRIBERS,
+  "schedule:manage": ["ADMIN", "MANAGER"],
 } as const satisfies Record<string, readonly StaffRole[]>
 
 export type Permission = keyof typeof PERMISSIONS

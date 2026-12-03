@@ -1,7 +1,7 @@
 // Mini EMR service worker.
 // Rule: health data is NEVER cached. Pages and API calls always go to the network;
 // only content-hashed build assets and icons are cached. Offline navigations get /offline.
-const VERSION = "v4.1.0"
+const VERSION = "v4.2.0"
 const STATIC = `static-${VERSION}`
 const PRECACHE = ["/offline", "/icons/icon-192.png", "/icons/icon-512.png"]
 

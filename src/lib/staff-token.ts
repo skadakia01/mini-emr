@@ -32,3 +32,16 @@ export function parseStaffToken(token: string | undefined, now = Date.now()) {
   if (!safeEqual(sig, sign(`${id}.${iat}.${exp}`)) || Number(exp) <= now) return null
   return { staffId: Number(id), issuedAt: Number(iat) }
 }
+
+/** Signs a short-lived JSON value (e.g. OIDC state) for a cookie. */
+export function sealValue(value: object, ttlSec: number, now = Date.now()) {
+  const payload = Buffer.from(JSON.stringify({ v: value, exp: now + ttlSec * 1000 })).toString("base64url")
+  return `${payload}.${sign(payload)}`
+}
+
+export function openValue<T>(sealed: string | undefined, now = Date.now()): T | null {
+  const [payload, sig] = sealed?.split(".") ?? []
+  if (!payload || !sig || !safeEqual(sig, sign(payload))) return null
+  const { v, exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { v: T; exp: number }
+  return exp > now ? v : null
+}

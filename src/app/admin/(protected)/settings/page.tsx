@@ -3,6 +3,9 @@ import { getSettings } from "@/lib/settings"
 import { prisma } from "@/lib/prisma"
 import SettingsForm from "@/components/admin/SettingsForm"
 import { stripeEnabled } from "@/lib/stripe"
+import { smsEnabled } from "@/lib/notify"
+import { ssoEnabled } from "@/lib/oidc"
+import { s3Enabled } from "@/lib/storage"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Settings" }
@@ -18,6 +21,12 @@ export default async function SettingsPage() {
     ["Push notifications", !!process.env.VAPID_PRIVATE_KEY, "VAPID keys"],
     ["Video relay (TURN)", !!(process.env.TURN_URLS || process.env.TURN_URL), "TURN_URLS + TURN_SECRET"],
     ["Encryption key (2FA, backups)", (process.env.ENCRYPTION_KEY?.length ?? 0) >= 32, "ENCRYPTION_KEY"],
+    ["Text messages (Twilio)", smsEnabled(), "TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM (or TWILIO_MESSAGING_SERVICE_SID)"],
+    ["Staff single sign-on (OIDC)", ssoEnabled(), "OIDC_ISSUER + OIDC_CLIENT_ID + OIDC_CLIENT_SECRET"],
+    ["Object storage for documents (S3/R2)", s3Enabled(), "S3_BUCKET + S3_ACCESS_KEY_ID + S3_SECRET_ACCESS_KEY (+ S3_ENDPOINT, S3_REGION)"],
+    ["Virus scanning (ClamAV)", !!process.env.CLAMAV_HOST, "CLAMAV_HOST (+ CLAMAV_PORT)"],
+    ["Error tracking (Sentry)", !!process.env.SENTRY_DSN, "SENTRY_DSN"],
+    ["Shared rate limit (Redis)", !!process.env.UPSTASH_REDIS_REST_URL, "UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (otherwise Postgres, also shared)"],
   ] as const
   return (
     <div className="space-y-8 max-w-4xl">

@@ -11,13 +11,16 @@ export const BACKUP_VERSION = 1
 const MAGIC = Buffer.from("MEMRBK1")
 
 // Parent tables before children so restore can insert in this order and delete in reverse.
-// TelehealthSignal is ephemeral and BackupRecord is operational history; both are excluded.
+// TelehealthSignal and RateLimit are ephemeral and BackupRecord is operational history; all excluded.
+// Documents kept in object storage (S3) are referenced by key only: back the bucket up separately
+// (enable versioning).
 // AuditLog is exported but never rolled back (see restoreBackup).
 export const TABLES = [
-  "practiceSettings", "location", "staff", "patient", "appointment", "appointmentOutcome", "appointmentReminder",
-  "prescription", "refillRequest", "allergy", "clinicalNote", "problem", "vital", "labResult", "immunization",
-  "screening", "document", "insurancePolicy", "invoice", "invoiceLine", "payment", "claim", "messageThread",
-  "message", "passwordResetToken", "pushSubscription", "waitlistSignup", "auditLog",
+  "practiceSettings", "location", "staff", "patient", "providerSchedule", "timeOff", "patientProxy",
+  "appointment", "appointmentOutcome", "appointmentReminder", "checkIn",
+  "prescription", "refillRequest", "allergy", "clinicalNote", "problem", "vital", "labOrder", "labResult", "immunization",
+  "screening", "document", "formSubmission", "insurancePolicy", "invoice", "invoiceLine", "payment", "paymentPlan", "claim", "messageThread",
+  "message", "task", "passwordResetToken", "pushSubscription", "waitlistSignup", "auditLog",
 ] as const
 type Table = (typeof TABLES)[number]
 type Delegate = { findMany: (a?: object) => Promise<Record<string, unknown>[]>; createMany: (a: { data: object[] }) => Promise<unknown>; deleteMany: () => Promise<unknown> }
