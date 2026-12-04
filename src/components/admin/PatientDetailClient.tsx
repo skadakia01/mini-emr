@@ -79,6 +79,7 @@ type Perms = {
   writePrescriptions: boolean
   readClinical: boolean
   writeClinical: boolean
+  labResults: boolean
   message: boolean
   documents: boolean
   fhir: boolean
@@ -458,9 +459,9 @@ export default function PatientDetailClient({ patient, visits, perms, locations,
 
       {tab === "labs" && perms.readClinical && (
         <div className="space-y-4">
-          <LabOrders patientId={patient.id} orders={patient.labOrders} canOrder={perms.orderLabs} canWrite={perms.writeClinical} />
-          {perms.writeClinical && <LabForm patientId={patient.id} orders={patient.labOrders.filter((o) => o.status === "ORDERED" || o.status === "COLLECTED")} />}
-          <LabsTable labs={patient.labResults} canDelete={perms.writeClinical} />
+          <LabOrders patientId={patient.id} orders={patient.labOrders} canOrder={perms.orderLabs} canWrite={perms.labResults} />
+          {perms.labResults && <LabForm patientId={patient.id} orders={patient.labOrders.filter((o) => o.status === "ORDERED" || o.status === "COLLECTED")} />}
+          <LabsTable labs={patient.labResults} canDelete={perms.labResults} />
         </div>
       )}
 

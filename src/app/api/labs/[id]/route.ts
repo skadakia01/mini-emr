@@ -4,7 +4,7 @@ import { actorOf, audit, parseId, requireStaff } from "@/lib/api"
 
 // For entry mistakes only; removal is audited.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { staff, denied } = await requireStaff("clinical:write")
+  const { staff, denied } = await requireStaff("lab:result")
   if (denied) return denied
   const id = parseId((await params).id)
   const { count } = id ? await prisma.labResult.deleteMany({ where: { id } }) : { count: 0 }

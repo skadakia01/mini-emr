@@ -28,6 +28,10 @@ enum StaffRole {
   FRONT_DESK
   BILLER
   MANAGER
+  MEDICAL_ASSISTANT
+  LAB_TECH
+  CARE_COORDINATOR
+  COMPLIANCE_OFFICER
 }
 
 // Occurrences without an outcome row are SCHEDULED.

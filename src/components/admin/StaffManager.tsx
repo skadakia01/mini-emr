@@ -20,6 +20,10 @@ const ROLE_HELP: Record<Role, string> = {
   FRONT_DESK: "Patients, scheduling and billing; no clinical notes or prescribing",
   BILLER: "Billing, invoices, claims and insurance; read-only demographics",
   MANAGER: "Scheduling, reports, locations and waitlist; billing read-only; no clinical",
+  MEDICAL_ASSISTANT: "Rooming, vitals, specimen collection, charting and scheduling; no prescribing or video visits",
+  LAB_TECH: "Lab orders queue, specimen collection and result entry; chart read-only",
+  CARE_COORDINATOR: "Patients, scheduling, referrals, documents and waitlist; chart read-only",
+  COMPLIANCE_OFFICER: "Read-only: charts, billing, reports and the audit log; changes nothing",
 }
 
 export default function StaffManager({ staff, meId }: { staff: Member[]; meId: number }) {

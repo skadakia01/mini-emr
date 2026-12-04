@@ -79,6 +79,20 @@ test("permission matrix: least privilege per role", () => {
   assert.equal(can("MANAGER", "clinical:read"), false)
   assert.equal(can("MANAGER", "staff:manage"), false)
   assert.equal(can("ADMIN", "audit:read"), true)
+  assert.equal(can("MEDICAL_ASSISTANT", "clinical:write"), true)
+  assert.equal(can("MEDICAL_ASSISTANT", "telehealth:join"), false)
+  assert.equal(can("MEDICAL_ASSISTANT", "prescription:write"), false)
+  assert.equal(can("LAB_TECH", "lab:result"), true)
+  assert.equal(can("LAB_TECH", "clinical:write"), false)
+  assert.equal(can("LAB_TECH", "appointment:write"), false)
+  assert.equal(can("CARE_COORDINATOR", "appointment:write"), true)
+  assert.equal(can("CARE_COORDINATOR", "clinical:read"), true)
+  assert.equal(can("CARE_COORDINATOR", "clinical:write"), false)
+  assert.equal(can("COMPLIANCE_OFFICER", "audit:read"), true)
+  assert.equal(can("COMPLIANCE_OFFICER", "clinical:read"), true)
+  // Compliance reads everything it audits and writes nothing clinical, financial or administrative.
+  for (const p of ["patient:write", "clinical:write", "billing:write", "document:write", "appointment:write", "staff:manage", "settings:manage"] as const)
+    assert.equal(can("COMPLIANCE_OFFICER", p), false, p)
 })
 
 test("allergy matching is case-insensitive and two-way", () => {

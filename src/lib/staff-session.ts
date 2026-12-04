@@ -22,12 +22,14 @@ export function setStaffSessionCookie(res: { cookies: { set: (name: string, valu
 /** Password login is off for non-admins when SSO_REQUIRED=true (admins keep it as break-glass access). */
 export const passwordLoginAllowed = (role: string) => process.env.SSO_REQUIRED !== "true" || role === "ADMIN"
 
-const ALL = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "BILLER", "MANAGER"] as const
-// Chart access (notes, vitals, labs, video visits). Nurses chart but don't prescribe.
-const CLINICAL = ["ADMIN", "CLINICIAN", "NURSE"] as const
+const ALL = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "BILLER", "MANAGER", "MEDICAL_ASSISTANT", "LAB_TECH", "CARE_COORDINATOR", "COMPLIANCE_OFFICER"] as const
+// Charting (notes, vitals, allergies, problems). Nurses and MAs chart but don't prescribe.
+const CLINICAL = ["ADMIN", "CLINICIAN", "NURSE", "MEDICAL_ASSISTANT"] as const
+// Reading the chart: the charting roles plus lab, care coordination and compliance review.
+const CHART_READERS = [...CLINICAL, "LAB_TECH", "CARE_COORDINATOR", "COMPLIANCE_OFFICER"] as const
 const PRESCRIBERS = ["ADMIN", "CLINICIAN"] as const
-// Registration, scheduling and documents: everyone except the biller, who only reads demographics.
-const OPERATIONS = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "MANAGER"] as const
+// Registration, scheduling and documents.
+const OPERATIONS = ["ADMIN", "CLINICIAN", "NURSE", "FRONT_DESK", "MANAGER", "MEDICAL_ASSISTANT", "CARE_COORDINATOR"] as const
 const BILLING = ["ADMIN", "FRONT_DESK", "BILLER"] as const
 
 // Single source of truth for who may do what. Non-clinical roles never see clinical notes (minimum necessary).
@@ -37,25 +39,28 @@ export const PERMISSIONS = {
   "patient:delete": ["ADMIN"],
   "appointment:write": OPERATIONS,
   "prescription:write": PRESCRIBERS,
-  "clinical:read": CLINICAL,
+  "clinical:read": CHART_READERS,
   "clinical:write": CLINICAL,
   "refill:decide": PRESCRIBERS,
   "document:read": ALL,
   "document:write": OPERATIONS,
-  "billing:read": [...BILLING, "MANAGER"],
+  "billing:read": [...BILLING, "MANAGER", "COMPLIANCE_OFFICER"],
   "billing:write": BILLING,
-  "telehealth:join": CLINICAL,
+  // MAs room patients in person; video visits stay with licensed staff.
+  "telehealth:join": ["ADMIN", "CLINICIAN", "NURSE"],
   "location:manage": ["ADMIN", "MANAGER"],
-  "reports:read": ["ADMIN", "MANAGER"],
+  "reports:read": ["ADMIN", "MANAGER", "COMPLIANCE_OFFICER"],
   "message:read": ALL,
   "message:write": ALL,
   "staff:manage": ["ADMIN"],
-  "audit:read": ["ADMIN"],
-  "waitlist:read": ["ADMIN", "MANAGER"],
+  "audit:read": ["ADMIN", "COMPLIANCE_OFFICER"],
+  "waitlist:read": ["ADMIN", "MANAGER", "CARE_COORDINATOR"],
   "settings:manage": ["ADMIN"],
   "backup:manage": ["ADMIN"],
   "task:write": ALL,
   "lab:order": PRESCRIBERS,
+  // Specimen collection and result entry.
+  "lab:result": [...CLINICAL, "LAB_TECH"],
   "schedule:manage": ["ADMIN", "MANAGER"],
   // Staff shifts, time-off approval, everyone's timesheets.
   "workforce:manage": ["ADMIN", "MANAGER"],

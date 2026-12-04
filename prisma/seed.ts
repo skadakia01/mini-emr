@@ -76,6 +76,32 @@ async function main() {
     prisma.staff.create({ data: { name: "Billie Biller", email: "billing@mini-emr.dev", role: "BILLER", password: staffPassword } }),
     prisma.staff.create({ data: { name: "Morgan Manager", email: "manager@mini-emr.dev", role: "MANAGER", password: staffPassword } }),
   ])
+  const [medicalAssistant, labTech, coordinator] = await Promise.all([
+    prisma.staff.create({ data: { name: "Maya Assistant, CMA", email: "ma@mini-emr.dev", role: "MEDICAL_ASSISTANT", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Leo Lab, MLT", email: "lab@mini-emr.dev", role: "LAB_TECH", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Cam Coordinator", email: "coordinator@mini-emr.dev", role: "CARE_COORDINATOR", password: staffPassword } }),
+    prisma.staff.create({ data: { name: "Quinn Compliance", email: "compliance@mini-emr.dev", role: "COMPLIANCE_OFFICER", password: staffPassword } }),
+  ])
+
+  // A fuller team: 6 people per role in total (the demo logins above plus these). Same password.
+  const TEAM: Record<string, string[]> = {
+    ADMIN: ["Jordan Reyes", "Priya Nair", "Sam Whitfield", "Elena Petrova", "Marcus Bell"],
+    CLINICIAN: ["Dr. Aisha Rahman, MD", "Dr. Daniel Kim, DO", "Rosa Delgado, NP", "Dr. Thomas Okafor, MD", "Hannah Lee, PA-C"],
+    NURSE: ["Grace Mitchell, RN", "Omar Haddad, RN", "Julia Santos, LPN", "Ben Carter, RN", "Mei Chen, RN"],
+    FRONT_DESK: ["Tyler Brooks", "Ana Lopez", "Kevin Nguyen", "Sofia Rossi", "Derek Hall"],
+    BILLER: ["Rachel Green, CPC", "Victor Alvarez", "Nina Patel, CPC", "Chris Morgan", "Lauren Fox"],
+    MANAGER: ["Diane Foster", "Ethan Wright", "Fatima Zahra", "Paul Jensen", "Irene Novak"],
+    MEDICAL_ASSISTANT: ["Carlos Medina, CMA", "Emily Turner, RMA", "Jasmine Ward, CMA", "Ryan Ortiz", "Zoe Adams, CMA"],
+    LAB_TECH: ["Isaac Moore, MLS", "Hana Sato, MLT", "Liam Walsh, MLT", "Olivia Price, MLS", "Andre Thomas, MLT"],
+    CARE_COORDINATOR: ["Bianca Rivera, RN", "Noah Fischer, MSW", "Amara Obi", "Lucas Martin", "Ivy Chang"],
+    COMPLIANCE_OFFICER: ["Helen Brooks, CHC", "Raj Mehta, CHPC", "Gwen Larsen", "Simon Abbott", "Teresa Cruz, CHC"],
+  }
+  const emailOf = (name: string) => name.replace(/^Dr\. /, "").replace(/,.*$/, "").toLowerCase().replace(/[^a-z]+/g, ".") + "@mini-emr.dev"
+  const team = await Promise.all(
+    Object.entries(TEAM).flatMap(([role, names]) =>
+      names.map((name) => prisma.staff.create({ data: { name, email: emailOf(name), role: role as "ADMIN", password: staffPassword } })),
+    ),
+  )
 
   for (const user of data.users) {
     const [firstName, ...rest] = (user.name as string).split(" ")
@@ -114,6 +140,50 @@ async function main() {
         },
       })
     }
+  }
+
+  // 15 more patients with demographics, visits, medications and allergies, spread across the clinicians.
+  const patientPassword = await bcrypt.hash("Patient123!", 12)
+  const clinicians = [clinician, ...team.filter((t) => t.role === "CLINICIAN")]
+  const PATIENTS: [string, string, string, string, string, string, string | null][] = [
+    // first, last, DOB, phone, address, reason for visit, allergy
+    ["James", "Wilson", "1958-04-12", "(415) 555-0131", "42 Oak St, San Francisco, CA 94102", "Diabetes follow-up", "Sulfa drugs"],
+    ["Maria", "Garcia", "1985-09-23", "(415) 555-0132", "1550 Mission St, San Francisco, CA 94103", "Annual physical", null],
+    ["Robert", "Brown", "1949-01-30", "(415) 555-0133", "78 Pine St, San Francisco, CA 94104", "COPD check", "Aspirin"],
+    ["Linda", "Davis", "1972-06-05", "(415) 555-0134", "910 Valencia St, San Francisco, CA 94110", "Thyroid follow-up", null],
+    ["Michael", "Miller", "1990-11-17", "(415) 555-0135", "35 Castro St, San Francisco, CA 94114", "Back pain", "Codeine"],
+    ["Patricia", "Martinez", "1966-03-08", "(415) 555-0136", "220 Geary St, San Francisco, CA 94108", "Blood pressure check", null],
+    ["David", "Anderson", "1979-08-19", "(312) 555-0137", "15 Lakeview Ave, Chicago, IL 60614", "Cholesterol review", "Latex"],
+    ["Jennifer", "Taylor", "1995-12-02", "(312) 555-0138", "402 Clark St, Chicago, IL 60610", "Asthma review", null],
+    ["William", "Thomas", "1953-07-14", "(312) 555-0139", "88 Wells St, Chicago, IL 60606", "Medicare wellness visit", "Penicillin"],
+    ["Elizabeth", "Moore", "1988-02-27", "(312) 555-0140", "1200 Halsted St, Chicago, IL 60607", "Prenatal consult", null],
+    ["Richard", "Jackson", "1961-10-09", "(415) 555-0141", "67 Hayes St, San Francisco, CA 94102", "Knee pain", "Ibuprofen"],
+    ["Susan", "White", "1975-05-21", "(415) 555-0142", "300 Fell St, San Francisco, CA 94102", "Migraine follow-up", null],
+    ["Joseph", "Harris", "2001-08-30", "(312) 555-0143", "540 Division St, Chicago, IL 60622", "Sports physical", null],
+    ["Karen", "Clark", "1969-12-11", "(415) 555-0144", "19 Noe St, San Francisco, CA 94114", "Depression follow-up", "Shellfish"],
+    ["Daniel", "Lewis", "1983-04-04", "(312) 555-0145", "77 Wacker Dr, Chicago, IL 60601", "Sleep apnea consult", null],
+  ]
+  const MEDS: [string, string, number][] = [
+    ["Metformin", "500 mg twice daily", 60], ["Lisinopril", "10 mg daily", 30], ["Atorvastatin", "20 mg nightly", 30],
+    ["Levothyroxine", "75 mcg daily", 30], ["Albuterol inhaler", "2 puffs as needed", 1], ["Sertraline", "50 mg daily", 30],
+  ]
+  for (const [i, [firstName, lastName, dob, phone, address, reason, allergy]] of PATIENTS.entries()) {
+    const doc = clinicians[i % clinicians.length]
+    const chicago = phone.startsWith("(312)")
+    const p = await prisma.patient.create({
+      data: { firstName, lastName, email: `${firstName}.${lastName}@example.com`.toLowerCase(), password: patientPassword, dateOfBirth: new Date(`${dob}T00:00:00Z`), phone, address },
+    })
+    const visit = new Date(Date.now() + ((i % 10) + 1) * 864e5)
+    visit.setHours(9 + (i % 7), i % 2 ? 30 : 0, 0, 0)
+    await prisma.appointment.createMany({
+      data: [
+        { patientId: p.id, providerId: doc.id, providerName: doc.name, dateTime: visit, durationMinutes: 30, locationId: chicago ? northside.id : downtown.id, reason },
+        { patientId: p.id, providerId: doc.id, providerName: doc.name, dateTime: new Date(+visit - 60 * 864e5), durationMinutes: 30, locationId: chicago ? northside.id : downtown.id, reason: "Previous visit" },
+      ],
+    })
+    const [medicationName, dosage, quantity] = MEDS[i % MEDS.length]
+    await prisma.prescription.create({ data: { patientId: p.id, medicationName, dosage, quantity, refillDate: new Date(Date.now() + ((i % 4) + 1) * 7 * 864e5), refillSchedule: "MONTHLY" } })
+    if (allergy) await prisma.allergy.create({ data: { patientId: p.id, substance: allergy, reaction: "Rash", severity: i % 3 ? "MODERATE" : "SEVERE" } })
   }
 
   // Demo clinical data on the first patient.
@@ -172,7 +242,7 @@ async function main() {
   // ── v3 demo data ──────────────────────────────────────────────────────────
   await prisma.appointment.updateMany({ data: { locationId: downtown.id } })
   await prisma.patient.update({ where: { id: first.id }, data: { dateOfBirth: new Date("1972-08-14"), phone: "(415) 555-0177", address: "48 Oak St, San Francisco, CA 94102" } })
-  const lisa = await prisma.patient.findFirstOrThrow({ where: { NOT: { id: first.id } } })
+  const lisa = await prisma.patient.findFirstOrThrow({ where: { NOT: { id: first.id } }, orderBy: { id: "asc" } })
   await prisma.appointment.updateMany({ where: { patientId: lisa.id }, data: { locationId: northside.id } })
   // A video visit starting 10 minutes from now, so "Join" is live right after seeding.
   await prisma.appointment.create({
@@ -283,6 +353,10 @@ async function main() {
       { title: "TSH result overdue from lab", patientId: first.id, assigneeRole: "NURSE", urgent: true, status: "IN_PROGRESS", position: 1000, createdById: clinician.id },
       { title: "Prior authorization for cardiology referral", patientId: first.id, assigneeId: biller.id, status: "BLOCKED", details: "Waiting on Blue Shield to respond.", position: 1000, createdById: clinician.id },
       { title: "Restock flu vaccine fridge", assigneeRole: "NURSE", position: 2000, createdById: manager.id },
+      { title: "Draw labs for walk-in patients", assigneeRole: "LAB_TECH", position: 1000, createdById: clinician.id },
+      { title: "Room 3pm patients and take vitals", assigneeId: medicalAssistant.id, status: "IN_PROGRESS", position: 2000, createdById: nurse.id },
+      { title: "Arrange cardiology referral transport", patientId: first.id, assigneeId: coordinator.id, position: 3000, createdById: clinician.id },
+      { title: "Quarterly chart-access audit", assigneeRole: "COMPLIANCE_OFFICER", dueAt: new Date(Date.now() + 7 * day), position: 4000, createdById: admin.id },
       { title: "Send November no-show report", assigneeId: manager.id, status: "DONE", completedAt: new Date(Date.now() - 2 * day), completedById: manager.id, createdById: admin.id },
     ],
   })
@@ -294,7 +368,12 @@ async function main() {
   const todayDay = dayOf(new Date(), tz)
   const thisMonday = mondayOf(todayDay)
   const at = (d: string, hour: number, minute = 0) => new Date(+dayStart(d, tz) + (hour * 60 + minute) * 60_000)
-  const pattern: [number, number, number][] = [[clinician.id, 8, 17], [nurse.id, 7, 15], [frontDesk.id, 8, 16], [biller.id, 9, 17], [manager.id, 9, 17]]
+  const HOURS: Record<string, [number, number]> = { CLINICIAN: [8, 17], NURSE: [7, 15], MEDICAL_ASSISTANT: [7, 15], LAB_TECH: [6, 14], FRONT_DESK: [8, 16] }
+  const pattern: [number, number, number][] = [
+    [clinician.id, 8, 17], [nurse.id, 7, 15], [frontDesk.id, 8, 16], [biller.id, 9, 17], [manager.id, 9, 17],
+    [medicalAssistant.id, 7, 15], [labTech.id, 6, 14], [coordinator.id, 9, 17],
+    ...team.filter((t) => t.role !== "ADMIN" && t.role !== "COMPLIANCE_OFFICER").map((t): [number, number, number] => [t.id, ...(HOURS[t.role] ?? [9, 17])]),
+  ]
   for (let w = -1; w <= 1; w++) {
     for (let i = 0; i < 5; i++) {
       const d = addDay(thisMonday, w * 7 + i)
@@ -319,6 +398,8 @@ async function main() {
     })
   await leave(frontDesk.id, "PTO", addDay(thisMonday, 21), addDay(thisMonday, 25), "PENDING", "Family trip")
   await leave(clinician.id, "PTO", addDay(thisMonday, 28), addDay(thisMonday, 29), "PENDING", "Conference")
+  await leave(medicalAssistant.id, "PTO", addDay(thisMonday, 22), addDay(thisMonday, 22), "PENDING", "Appointment")
+  await leave(labTech.id, "SICK", addDay(thisMonday, 0), addDay(thisMonday, 0), "APPROVED")
   const approvedLeave = await leave(nurse.id, "PTO", addDay(thisMonday, 35), addDay(thisMonday, 36), "APPROVED")
   const off = await prisma.timeOff.create({ data: { staffId: nurse.id, startsAt: dayStart(addDay(thisMonday, 35), tz), endsAt: dayStart(addDay(thisMonday, 37), tz), reason: "PTO (approved)" } })
   await prisma.leaveRequest.update({ where: { id: approvedLeave.id }, data: { timeOffId: off.id } })
@@ -330,7 +411,7 @@ async function main() {
   // Lisa is Mark's caregiver (spouse): signed in as Lisa, she can switch to Mark's record.
   await prisma.patientProxy.create({ data: { patientId: first.id, proxyId: lisa.id, relationship: "Spouse", grantedById: clinician.id } })
 
-  console.log(`Seeded ${data.users.length} patients and 6 staff (password Staff123!).`)
+  console.log(`Seeded ${data.users.length + PATIENTS.length} patients and ${10 + team.length} staff (staff password Staff123!, new patients Patient123!).`)
 }
 
 main()

@@ -6,7 +6,7 @@ A full-stack Electronic Medical Records system with a **patient portal** and a *
 
 **Patient portal** (`/login`): sidebar layout matching the staff console (slide-out menu on phones), **English and Spanish**; dashboard, **online booking**, **online check-in** with copay, appointments with self-cancel and calendar export, **intake and consent forms signed online**, **visit summaries**, **caregiver (proxy) access**, medications with refill requests, health record (conditions, vitals charts, labs, immunizations; printable; FHIR download), secure messaging, **video visits**, billing & insurance with **saved cards and payment plans**, documents, PHQ-9/GAD-7 check-ins, push / email / **text** notifications with per-patient preferences.
 
-**Staff console** (`/admin`): individual logins with six roles (Admin, Clinician, Nurse, Front desk, Biller, Practice manager); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, **signed SOAP notes with templates and amendments**), **lab orders and result tracking**, **tasks**, **provider availability**, practice-wide **documents with a review queue**, day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist. **Single sign-on**, account lockout and idle sign-out for staff. **Kanban task board** with drag and drop, and **workforce management**: team shift schedule, time clock, timesheets with approval and payroll export, and time-off requests with PTO balances.
+**Staff console** (`/admin`): individual logins with ten roles (Admin, Clinician, Nurse, Medical assistant, Lab technician, Front desk, Care coordinator, Biller, Practice manager, Compliance officer); sidebar console with ⌘K search; patient chart (overview, problems, vitals, labs, allergies, **signed SOAP notes with templates and amendments**), **lab orders and result tracking**, **tasks**, **provider availability**, practice-wide **documents with a review queue**, day/week schedule across **multiple locations**, **telehealth**, prescribing with allergy checks, refill review, secure inbox, **billing & A/R**, documents, immunizations, screenings, reports, staff management, audit log, waitlist. **Single sign-on**, account lockout and idle sign-out for staff. **Kanban task board** with drag and drop, and **workforce management**: team shift schedule, time clock, timesheets with approval and payroll export, and time-off requests with PTO balances.
 
 **Production readiness (v4.2)**: shared rate limiting (Postgres or Redis), documents in S3-compatible storage with ClamAV virus scanning, structured logs and Sentry error reports, Playwright browser tests with accessibility checks in CI, an uptime workflow, a data-retention job, and a [HIPAA compliance checklist](docs/COMPLIANCE.md).
 
@@ -140,6 +140,12 @@ Seeded staff (password `Staff123!` for all):
 | Front desk | frontdesk@mini-emr.dev |
 | Biller | billing@mini-emr.dev |
 | Practice manager | manager@mini-emr.dev |
+| Medical assistant | ma@mini-emr.dev |
+| Lab technician | lab@mini-emr.dev |
+| Care coordinator | coordinator@mini-emr.dev |
+| Compliance officer | compliance@mini-emr.dev |
+
+The seed also creates five more people in every role (60 staff in all), named `first.last@mini-emr.dev`, for example `aisha.rahman@mini-emr.dev` (Clinician), `grace.mitchell@mini-emr.dev` (Nurse) or `helen.brooks@mini-emr.dev` (Compliance officer). Everyone except admins and compliance officers has shifts last week, this week and next. Run `psql -c 'select name, email, role from "Staff" order by role'` for the full list.
 
 Sign in as each one to see how the console changes: the sidebar, buttons and chart tabs only show what that role is allowed to do.
 
@@ -153,6 +159,8 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 |---|---|---|
 | Mark Johnson | mark@some-email-provider.net | Password123! |
 | Lisa Smith | lisa@some-email-provider.net | Password123! |
+
+Plus 15 more patients (password `Patient123!`), each with a date of birth, phone, address, a past and an upcoming visit, a medication and sometimes an allergy, spread across the six clinicians and both locations: James Wilson, Maria Garcia, Robert Brown, Linda Davis, Michael Miller, Patricia Martinez, David Anderson, Jennifer Taylor, William Thomas, Elizabeth Moore, Richard Jackson, Susan White, Joseph Harris, Karen Clark and Daniel Lewis. Emails are `first.last@example.com`, e.g. `james.wilson@example.com`.
 
 ## Application URLs
 
@@ -211,42 +219,47 @@ Seeded patients (fetched from the [provided JSON gist](https://gist.github.com/s
 |---|---|---|
 | **Admin** | Practice owner / IT | Everything, including staff, settings, backups and the audit log |
 | **Clinician** | Physicians, NPs, PAs | Full chart, prescribing, refill decisions, video visits; no billing |
-| **Nurse** | RNs, LPNs, medical assistants | Full chart (vitals, labs, notes), scheduling, video visits; **cannot prescribe or approve refills** |
+| **Nurse** | RNs, LPNs | Full chart (vitals, labs, notes), scheduling, video visits; **cannot prescribe or approve refills** |
+| **Medical assistant** | CMAs, RMAs | Rooming, vitals, charting, specimen collection, scheduling; **no prescribing and no video visits** |
+| **Lab technician** | MLTs, phlebotomists | Lab orders queue, specimen collection, result entry; chart **read-only**; no scheduling or billing |
 | **Front desk** | Reception | Registration, scheduling, documents, billing and insurance; no clinical data |
+| **Care coordinator** | Care/referral coordinators, social workers | Registration, scheduling, documents, waitlist, patient messages; chart **read-only** |
 | **Biller** | Billing staff / coders | Invoices, payments, insurance, claims; **read-only** demographics, no clinical data |
 | **Practice manager** | Operations lead | Scheduling, reports, locations, waitlist; billing read-only; no clinical data or staff admin |
+| **Compliance officer** | Privacy / compliance lead | **Read-only** everything they need to audit: charts, billing, reports and the audit log; changes nothing |
 
-| Permission | Admin | Clinician | Nurse | Front desk | Biller | Manager |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| View patients and allergies | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Register / edit patients, send reset links | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| Schedule appointments, record visit status | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| Clinical notes, problems, vitals, labs, immunizations, screenings, FHIR | ✅ | ✅ | ✅ | — | — | — |
-| Join video visits | ✅ | ✅ | ✅ | — | — | — |
-| Prescribe (allergy-checked) | ✅ | ✅ | — | — | — | — |
-| Approve / deny refill requests | ✅ | ✅ | — | — | — | — |
-| Secure messaging inbox | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| View documents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Upload / delete documents | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| View billing and A/R | ✅ | — | — | ✅ | ✅ | ✅ |
-| Invoices, payments, insurance policies, claims | ✅ | — | — | ✅ | ✅ | — |
-| Reports, locations, waitlist | ✅ | — | — | — | — | ✅ |
-| Order labs | ✅ | ✅ | — | — | — | — |
-| Mark specimens collected, enter results, sign notes | ✅ | ✅ | ✅ | — | — | — |
-| Tasks (create, complete, reassign) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Edit any provider's availability | ✅ | own | own | — | — | ✅ |
-| Own schedule, clock in/out, request time off | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Build shifts, approve time off and timesheets, payroll export | ✅ | — | — | — | — | ✅ |
-| Review patient uploads, grant caregiver access | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| Delete patients, manage staff, audit log, settings, backups | ✅ | — | — | — | — | — |
+| Permission | Admin | Clinician | Nurse | MA | Lab | Front desk | Coord. | Biller | Manager | Compliance |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| View patients and allergies | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Register / edit patients, send reset links | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | — | ✅ | — |
+| Schedule appointments, record visit status | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | — | ✅ | — |
+| Read the chart (notes, problems, vitals, labs), lab orders queue, FHIR | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | — | — | ✅ |
+| Write notes, problems, vitals, immunizations, screenings; sign notes | ✅ | ✅ | ✅ | ✅ | — | — | — | — | — | — |
+| Mark specimens collected, enter / remove lab results | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | — | — | — |
+| Join video visits | ✅ | ✅ | ✅ | — | — | — | — | — | — | — |
+| Prescribe (allergy-checked), order labs, approve refills | ✅ | ✅ | — | — | — | — | — | — | — | — |
+| Secure messaging inbox | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| View documents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Upload / delete documents, review uploads, grant caregiver access | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | — | ✅ | — |
+| View billing and A/R | ✅ | — | — | — | — | ✅ | — | ✅ | ✅ | ✅ |
+| Invoices, payments, insurance policies, claims | ✅ | — | — | — | — | ✅ | — | ✅ | — | — |
+| Reports | ✅ | — | — | — | — | — | — | — | ✅ | ✅ |
+| Waitlist | ✅ | — | — | — | — | — | ✅ | — | ✅ | — |
+| Locations | ✅ | — | — | — | — | — | — | — | ✅ | — |
+| Audit log | ✅ | — | — | — | — | — | — | — | — | ✅ |
+| Tasks (create, complete, reassign) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Edit any provider's availability | ✅ | own | own | — | — | — | — | — | ✅ | — |
+| Own schedule, clock in/out, request time off | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Build shifts, approve time off and timesheets, payroll export | ✅ | — | — | — | — | — | — | — | ✅ | — |
+| Delete patients, manage staff, settings, backups | ✅ | — | — | — | — | — | — | — | — | — |
 
 How it works:
 
-- Permissions live in one place: `PERMISSIONS` in `src/lib/staff-session.ts`, built from small role groups (`CLINICAL`, `PRESCRIBERS`, `OPERATIONS`, `BILLING`). Role names and labels live in `src/config/roles.ts`.
+- Permissions live in one place: `PERMISSIONS` in `src/lib/staff-session.ts`, built from small role groups (`CLINICAL`, `CHART_READERS`, `PRESCRIBERS`, `OPERATIONS`, `BILLING`). Role names and labels live in `src/config/roles.ts`.
 - **Enforced on the server.** Every API route calls `requireStaff("permission")` and every page calls `requireStaffPage(...)`. Hiding buttons in the UI is only a convenience, not the protection.
 - Role changes take effect on the next request because the role is read from the database each time, not stored in the session cookie.
 - Allergies are visible to every role because they're a safety signal.
-- Push notifications: new patient messages go to clinical and front-desk staff; urgent screening results go to Admin, Clinician and Nurse.
+- Push notifications: new patient messages go to clinical, front-desk and care-coordination staff; urgent screening results go to Admin, Clinician and Nurse.
 - **Adding a role:** add it to `enum StaffRole` in `prisma/schema.prisma`, create a migration (see Development Notes), add a label to `ROLE_LABEL` and a description to `ROLE_HELP` in `StaffManager.tsx`, then add it to the right groups in `PERMISSIONS`. The staff form and validation pick it up automatically. Add a line to the permission test in `src/lib/core.test.ts`.
 
 ## Security

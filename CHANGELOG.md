@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.4.0 — 2026-12-04
+
+- **Four new staff roles**:
+  - **Medical assistant**: rooming, vitals, charting, specimen collection and scheduling; no prescribing and no video visits.
+  - **Lab technician**: lab orders queue, specimen collection and result entry; chart read-only; no scheduling or billing.
+  - **Care coordinator**: registration, scheduling, documents, waitlist and patient messages; chart read-only.
+  - **Compliance officer**: read-only charts, billing, reports and the audit log; can't change anything.
+- New `lab:result` permission for collecting specimens and entering or removing lab results, so lab technicians can do that without being able to write notes.
+- Video visits are now limited to Admin, Clinician and Nurse instead of everyone who can chart.
+- **Bigger demo data**: 60 staff (6 per role, the demo logins plus `first.last@mini-emr.dev`) with shifts and clocked hours, and 15 more patients (password `Patient123!`) with demographics, past and upcoming visits, medications and allergies across six clinicians and both locations.
+- Seed fix: Lisa is now always the second patient, so the caregiver demo still works with more patients.
+
 ## 4.3.0 — 2026-12-03
 
 ### Added

@@ -6,7 +6,7 @@ import { labFlag } from "@/lib/clinical-rules"
 import { createSystemTask } from "@/lib/tasks"
 
 export function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return createForPatient(request, params, "clinical:write", labSchema, "LabResult", async (data, patientId, staff) => {
+  return createForPatient(request, params, "lab:result", labSchema, "LabResult", async (data, patientId, staff) => {
     // A result can close an open order of the same patient.
     const order = data.labOrderId
       ? await prisma.labOrder.findFirst({ where: { id: data.labOrderId, patientId, status: { in: ["ORDERED", "COLLECTED"] } } })

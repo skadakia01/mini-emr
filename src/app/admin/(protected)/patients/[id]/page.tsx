@@ -151,6 +151,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
           fhir: clinical,
           meId: staff.id,
           orderLabs: can(staff.role, "lab:order"),
+          labResults: can(staff.role, "lab:result"),
         }}
       />
     </div>
